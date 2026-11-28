@@ -30,8 +30,6 @@ relative velocity of two DM particles, where this boost cancels.
      - Galactic velocity distribution
    * - ``SHM``
      - Native Maxwellian with a hard escape cutoff.
-   * - ``SHM_numeric``
-     - The same distribution, integrated numerically.
    * - ``SHM_beta``
      - Subtract a constant from the Maxwellian below the cutoff and
        renormalize. ``halo_beta = 1`` is the default; 0 recovers SHM.

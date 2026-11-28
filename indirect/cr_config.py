@@ -9,7 +9,7 @@ SPECIES = ('pbar', 'dbar', 'positron')
 TABLE_RHO_GEVCM3 = 0.4
 
 
-PROFILE_NAMES = ('SHM', 'SHM_numeric', 'SHM_beta', 'SHM_wLMC', 'Lisanti')
+PROFILE_NAMES = ('SHM', 'SHM_beta', 'SHM_wLMC', 'Lisanti')
 # RAPIDD calc_halo inputs, with beta=1 making SHM_beta the smooth-cutoff choice.
 PROFILE_INPUTS = (
     ('halo_beta', 1., 'SHM_beta: smooth-cutoff parameter in [0, 1]'),

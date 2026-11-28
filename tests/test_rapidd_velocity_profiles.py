@@ -15,17 +15,17 @@ from indirect import halo_model as halo
 
 
 class VelocityProfilesTests(unittest.TestCase):
-    def test_default_preserves_native_shm_and_numeric_agrees(self):
+    def test_default_shm_matches_the_numeric_radial_law(self):
         card = {'vmp': 202., 'vescape': 480.}
         default = halo.velocity_profile(card)
-        numeric = halo.velocity_profile(dict(card, halo_velocity_profile='shm_numeric'))
         self.assertEqual(default.name, 'SHM')
         self.assertEqual(halo.galactic_rule(default), halo.relative_speed_rule(202., 480.))
         speeds = np.linspace(0., 760., 39)
         np.testing.assert_allclose(halo.mean_inverse_speed(speeds, 202., 480., 250.),
-                                   numeric.primary.eta(speeds, 250.), rtol=1e-8, atol=1e-13)
+                                   default.primary.eta(speeds, 250.), rtol=1e-8, atol=1e-13)
+        numeric = tuple((u/halo.C_KMS, w) for u, w in halo.pair_rule(default.primary, 16))
         self.assertAlmostEqual(halo.rms_speed(halo.galactic_rule(default)),
-                               halo.rms_speed(halo.galactic_rule(numeric)), places=12)
+                               halo.rms_speed(numeric), places=12)
 
     def test_alternative_isotropic_profiles_match_radial_moments(self):
         v0, cut = 185., 470.
@@ -89,7 +89,8 @@ class VelocityProfilesTests(unittest.TestCase):
         self.assertEqual(rule, halo.galactic_rule(halo.velocity_profile(dict(card, halo_lmc_cosb=.3))))
 
     def test_reject_invalid_profiles(self):
-        for opts in ({'halo_velocity_profile':'unknown'}, {'halo_velocity_profile':'SHM_beta','halo_beta':1.2},
+        for opts in ({'halo_velocity_profile':'unknown'}, {'halo_velocity_profile':'SHM_numeric'},
+                     {'halo_velocity_profile':'SHM_beta','halo_beta':1.2},
                      {'halo_velocity_profile':'Lisanti','halo_lisanti_k':.05},
                      {'halo_velocity_profile':'SHM_wLMC','halo_lmc_fraction':1.1},
                      {'halo_velocity_profile':'SHM_wLMC','halo_lmc_cosb':1.5}):
@@ -118,7 +119,7 @@ class VelocityProfilesTests(unittest.TestCase):
         f = lib.halo_f
         f.argtypes = [ctypes.c_char_p]+[ctypes.c_double]*6+[ctypes.c_int]+[ctypes.c_double]*5
         f.restype = ctypes.c_double
-        for profile in ('SHM', 'SHM_numeric', 'SHM_beta', 'Lisanti', 'SHM_wLMC'):
+        for profile in ('SHM', 'SHM_beta', 'Lisanti', 'SHM_wLMC'):
             for vmin in (80., 350., 680., 850.):
                 with self.subTest(profile=profile, threshold=vmin):
                     expected = f(profile.encode(), vmin, 544., 238., 0., 250., 1.5, 0,

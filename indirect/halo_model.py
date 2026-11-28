@@ -33,7 +33,7 @@ class VelocityProfile:
 
     @property
     def is_shm(self):
-        return self.name in ('SHM', 'SHM_numeric')
+        return self.name == 'SHM'
 
     def metadata(self):
         result = dict(halo_velocity_profile=self.name, vmp_kms=self.primary.scale,
