@@ -4,8 +4,10 @@ prefix mnest_ # prefix for multinest output files
 prior loguniform # [uniform, loguniform, user]
 #
 loglikelihood relic        gaussian   # [gaussian, half_gauss, user] half_gauss width automaticc
-# directSI, directSD_p, directSD_n: the cross sections equivalent to the model in LZ (sigmaN_SI_eq, sigmaN_SD_p_eq,
-# sigmaN_SD_n_eq) against the LZ 2024 limits; directSD_p also sigma_SD_p against PICO-60 (the most constraining)
+# directSI, directSD_p, directSD_n: with half_gauss they are combined into ONE term per point (added once), from
+# R_max = max(R_DD_LZ, R_DD_PICO) (expected signal of the model / signal at the limit of the most constraining of
+# LZ 2024 and PICO-60): -0.5 (log10 R_max / width)^2 if R_max > 1; width = the smallest of the enabled ones.
+# gaussian compares sigmaN_SI_eq, sigmaN_SD_p_eq, sigmaN_SD_n_eq with set dd_si_limits / dd_sd_limits <value> <width>
 loglikelihood directSI     half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_p   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_n   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss

@@ -60,8 +60,10 @@ class ReferenceTests(unittest.TestCase):
         # launch never downloads
         self.assertEqual(calls(run, 'install_neutrino_fog'), [])
         # the fog is computed in the `if self.mode['direct_nucleon']:` block only
+        # (besides the rescaled fog of DD_limits.json, dd_rescaled_curves, written only for direct_nucleon)
+        grid = next(n for n in ast.walk(run) if isinstance(n, ast.FunctionDef) and n.name == 'dd_rescaled_curves')
         evaluate = [n for n in calls(run, 'evaluate') if isinstance(n.func.value, ast.Name)
-                    and n.func.value.id == 'direct_references']
+                    and n.func.value.id == 'direct_references' and n not in list(ast.walk(grid))]
         self.assertEqual(len(evaluate), 1)
         blocks = [n for n in ast.walk(run) if isinstance(n, ast.If) and evaluate[0] in ast.walk(n)]
         self.assertEqual(ast.unparse(blocks[-1].test), "self.mode['direct_nucleon']")
@@ -105,45 +107,94 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(table_max, np.loadtxt(xlzd/'XLZD_SI_200ty.dat')[:, 0].max())
         self.assertIsNone(limits.dd_limit_curve('missing', 1e3))
 
-    def test_direct_detection_rows_use_equivalent_cross_sections(self):
-        """LZ verdicts on the equivalent cross sections (no verdict when sigma_eq = -1), PICO-60 on sigma_SD_p,
-        sigma_p and sigma_n as information only; the XLZD rows use the equivalent cross sections"""
+    @staticmethod
+    def run_scope(*methods, **extra):
+        """module-level DD_* / dd_* definitions and the given MADDMRunCmd methods of maddm_run_interface.py"""
         import ast
-        import types
         from test_sigmav_channel_limits import ENV
-        source = (refs.ROOT/'maddm_run_interface.py').read_text()
-        tree = ast.parse(source)
-        scope = dict(ENV)
+        tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
+        scope = dict(ENV, **extra)
         for node in tree.body:
-            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith('DD_') for t in node.targets):
+            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith('DD_') for t in node.targets) or \
+                    isinstance(node, ast.FunctionDef) and node.name.startswith('dd_'):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
         run = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MADDMRunCmd')
         for node in run.body:
-            if isinstance(node, ast.FunctionDef) and node.name in ('direct_detection_rows', 'xlzd_exposure'):
+            if isinstance(node, ast.FunctionDef) and node.name in methods:
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
-        res = {'sigmaN_SI_p': 1e-45, 'sigmaN_SI_n': 1e-45, 'sigmaN_SD_p': 1e-40, 'sigmaN_SD_n': 1e-41,
-               'sigmaN_SI_eq': 2e-46, 'sigmaN_SD_n_eq': 3e-41, 'sigmaN_SD_p_eq': -1}
-        res.update({'lim_sigmaN_' + k: 1e-44 for k in ('SI_p', 'SI_n', 'SD_p', 'SD_n', 'SI_eq', 'SD_n_eq', 'SD_p_eq',
-                                                        'SI_eq_XLZD', 'SD_n_eq_XLZD', 'SD_p_eq_XLZD')})
-        h = types.SimpleNamespace(maddm_card={'xlzd_limits': '200ty'}, last_results=res,
-                                  limits=types.SimpleNamespace())
-        scope['ExpConstraints'] = types.SimpleNamespace(XLZD_EXPOSURES=('200ty', '1000ty'))
-        for name in ('direct_detection_rows', 'xlzd_exposure'):
-            setattr(h, name, types.MethodType(scope[name], h))
-        rows = {D['n']: D for D in h.direct_detection_rows()}
-        self.assertEqual([n for n, D in rows.items() if D['verdict']],
-                         ['SigmaN_SI_eq', 'SigmaN_SD_n_eq', 'SigmaN_SD_p_eq', 'SigmaN_SD_p', 'SigmaN_SI_eq_XLZD',
-                          'SigmaN_SD_n_eq_XLZD', 'SigmaN_SD_p_eq_XLZD'])
-        self.assertEqual(rows['SigmaN_SI_eq']['sig'], 2e-46)
-        self.assertEqual(rows['SigmaN_SD_p']['exp'], 'Pico60 (2019)')
-        self.assertEqual(rows['SigmaN_SD_p_eq']['lim'], -1)
-        self.assertEqual(rows['SigmaN_SD_p_eq_XLZD']['lim'], -1)
-        self.assertEqual(rows['SigmaN_SD_n_eq_XLZD']['sig'], 3e-41)
-        self.assertFalse(rows['SigmaN_SI_p']['verdict'])
+        return scope
 
-    def test_multinest_direct_nucleon_likelihood_uses_equivalent_cross_sections(self):
-        """half_gauss: penalty only above the limit, on sigma_eq for LZ; SD-p also on sigma_SD_p for PICO-60 (the
-        most constraining); widths from the multinest card names; gaussian with the dd_si_limits values"""
+    def test_rescaling_ratio_curve_choice_and_special_values(self):
+        """R = sigma_eq/sigma_lim of the preferred curve with a limit (fallback otherwise); rescaled limit
+        sigma_X/R; -1 no limit, -2 no sensitivity (R = 0) or zero cross section"""
+        s = self.run_scope()
+        R, curve = s['dd_rescaling']({'SI': 2e-47, 'SD_n': 4e-42, 'SD_p': 1e-40}, ('SD_n', 'SI', 'SD_p'),
+                                     {'SI': 1e-47, 'SD_n': 1e-41, 'SD_p': 1e-40})
+        self.assertEqual(curve, 'SD_n'); self.assertAlmostEqual(R, 0.4)
+        # the preferred curve has no limit at this mass (-1) or no reference signal (nan): fallback
+        R, curve = s['dd_rescaling']({'SI': 2e-47, 'SD_n': 4e-42, 'SD_p': 1e-40}, ('SD_n', 'SI', 'SD_p'),
+                                     {'SI': 1e-47, 'SD_n': -1, 'SD_p': 1e-40})
+        self.assertEqual(curve, 'SI'); self.assertAlmostEqual(R, 2.)
+        R, curve = s['dd_rescaling']({'SD_p': float('nan')}, ('SD_p',), {'SD_p': 1e-40})
+        self.assertEqual((R, curve), (-1., ''))
+        self.assertEqual(s['dd_rescaling']({'SD_p': 0.}, ('SD_p',), {'SD_p': 1e-40}), (0., 'SD_p'))
+        lim = s['dd_rescaled_limit']
+        self.assertAlmostEqual(lim(1e-46, 0.5), 2e-46)
+        self.assertEqual(lim(1e-46, -1.), -1.)
+        self.assertEqual(lim(-1., 0.5), -1.)
+        self.assertEqual(lim(1e-46, 0.), -2.)
+        self.assertEqual(lim(0., 0.5), -2.)
+        # all the keys of one point; XLZD uses the LZ inputs with its own limits
+        inputs = {'LZ': {'sigma_eq': {'SI': 2e-47, 'SD_n': 1e-43, 'SD_p': 1e-42}, 'curves': ('SI', 'SD_n', 'SD_p')},
+                  'PICO': {'sigma_eq': {'SD_p': 0.}, 'curves': ('SD_p',)}}
+        limits = {'LZ': {'SI': 1e-47, 'SD_n': 1e-42, 'SD_p': 1e-41}, 'PICO': {'SD_p': 1e-40},
+                  'XLZD': {'SI': 1e-49, 'SD_n': 1e-44, 'SD_p': 1e-43}}
+        sig = {'SI_p': 1e-46, 'SI_n': 4e-46, 'SD_p': 0., 'SD_n': 1e-44}
+        out = s['dd_rescaled_results'](inputs, limits, sig)
+        self.assertAlmostEqual(out['R_DD_LZ'], 2.); self.assertEqual(out['DD_LZ_curve'], 'SI')
+        self.assertEqual(out['DD_LZ_curve_code'], 1)
+        self.assertEqual(out['R_DD_PICO'], 0.)
+        self.assertAlmostEqual(out['R_DD_XLZD'], 200.)
+        self.assertAlmostEqual(out['lim_sigmaN_SI_n_resc_LZ'], 2e-46)
+        self.assertEqual(out['lim_sigmaN_SD_p_resc_LZ'], -2.)
+        self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -2.)
+        self.assertAlmostEqual(out['lim_sigmaN_SD_n_resc_XLZD'], 5e-47)
+        # no DM-quark process: no inputs, everything -1
+        out = s['dd_rescaled_results'](None, limits, dict.fromkeys(sig, -1.))
+        self.assertEqual(out['R_DD_LZ'], -1.); self.assertEqual(out['DD_LZ_curve_code'], -1)
+        self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -1.)
+
+    def test_direct_detection_table_one_verdict_per_experiment(self):
+        """one verdict per experiment (XLZD only with xlzd_limits, as a projection) and always the four model
+        cross sections with one rescaled limit per experiment"""
+        import types
+        s = self.run_scope('direct_detection_table', 'xlzd_exposure', 'dd_experiments')
+        s['ExpConstraints'] = types.SimpleNamespace(XLZD_EXPOSURES=('200ty', '1000ty'))
+        res = {'sigmaN_SI_p': 1e-46, 'sigmaN_SI_n': 0., 'sigmaN_SD_p': 1e-40, 'sigmaN_SD_n': 1e-41,
+               'R_DD_LZ': 0.4, 'DD_LZ_curve': 'SI', 'R_DD_PICO': 0.03, 'DD_PICO_curve': 'SD_p',
+               'R_DD_XLZD': 3.1, 'DD_XLZD_curve': 'SI'}
+        for X in ('SI_p', 'SI_n', 'SD_p', 'SD_n'):
+            for e in ('LZ', 'PICO', 'XLZD'):
+                res['lim_sigmaN_%s_resc_%s' % (X, e)] = 1e-45
+        h = types.SimpleNamespace(maddm_card={'xlzd_limits': 'off'}, last_results=res)
+        for name in ('direct_detection_table', 'xlzd_exposure', 'dd_experiments'):
+            setattr(h, name, types.MethodType(s[name], h))
+        t = h.direct_detection_table()
+        self.assertEqual([v['exp'] for v in t['verdicts']], ['LZ', 'PICO'])
+        self.assertEqual(t['verdicts'][0]['R'], 0.4)
+        self.assertIn('SI curve', t['verdicts'][0]['label'])
+        self.assertEqual([r['n'] for r in t['rows']], ['SigmaN_SI_p', 'SigmaN_SI_n', 'SigmaN_SD_p', 'SigmaN_SD_n'])
+        self.assertEqual(t['rows'][1]['sig'], 0.)
+        self.assertEqual(set(t['rows'][0]['lims']), {'LZ', 'PICO'})
+        h.maddm_card['xlzd_limits'] = '200ty'
+        t = h.direct_detection_table()
+        self.assertEqual([v['exp'] for v in t['verdicts']], ['LZ', 'PICO', 'XLZD'])
+        self.assertTrue(t['verdicts'][2]['projection'])
+        self.assertEqual(set(t['rows'][3]['lims']), {'LZ', 'PICO', 'XLZD'})
+
+    def test_multinest_direct_nucleon_single_term_from_the_strongest_experiment(self):
+        """half_gauss: one term -0.5 (log10 R_max/width)^2 with R_max = max(R_LZ, R_PICO) (never XLZD), added once
+        whatever the number of half_gauss DM-nucleon observables, width = smallest enabled; gaussian unchanged"""
         import ast
         import types
         from test_sigmav_channel_limits import ENV
@@ -154,39 +205,42 @@ class ReferenceTests(unittest.TestCase):
                     isinstance(node, ast.ClassDef) and node.name == 'Multinest':
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
         mn = object.__new__(scope['Multinest'])
-        mn.options = {'half_gauss_width': {'spinSI': 0.01, 'spinSD_p': 0.01, 'spinSD_n': 0.01, 'directSI': 0.5}}
+        mn.options = {'loglikelihood': {'directSI': 'half_gauss', 'directSD_p': 'half_gauss', 'directSD_n': ''},
+                      'half_gauss_width': {'spinSI': 0.01, 'spinSD_p': 0.01, 'spinSD_n': 0.01, 'directSI': 0.5,
+                                           'directSD_p': 0.2}}
         mn.maddm_run = types.SimpleNamespace(limits=types.SimpleNamespace(
             _sigma_SI=2e-47, _sigma_SI_width=1e-47, _sigma_SDp=-1, _sigma_SDp_width=-1, _sigma_SDn=-1,
             _sigma_SDn_width=-1))
-        res = {'sigmaN_SI_eq': 1e-46, 'lim_sigmaN_SI_eq': 1e-47, 'sigmaN_SI_p': 1e-50, 'lim_sigmaN_SI_p': 1e-47,
-               'sigmaN_SD_n_eq': 1e-43, 'lim_sigmaN_SD_n_eq': 1e-42,
-               'sigmaN_SD_p_eq': 1e-41, 'lim_sigmaN_SD_p_eq': 1e-40, 'sigmaN_SD_p': 1e-39, 'lim_sigmaN_SD_p': 1e-41}
-        # SI above the LZ limit by a factor 10, width 0.5 from the card (key directSI)
-        self.assertAlmostEqual(mn.direct_nucleon_loglike('directSI', 'half_gauss', res), -0.5*(1/0.5)**2)
-        # SD-n below the limit: no penalty
-        self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'half_gauss', res), 0.)
-        # SD-p: sigma_eq below the LZ limit, sigma_SD_p 100 times the PICO-60 limit (legacy width spinSD_p)
-        self.assertAlmostEqual(mn.direct_nucleon_loglike('directSD_p', 'half_gauss', res), -0.5*(2/0.01)**2)
-        # no prediction (-1) or no limit: no contribution
-        self.assertEqual(mn.direct_nucleon_loglike('directSI', 'half_gauss', dict(res, sigmaN_SI_eq=-1)), 0.)
-        self.assertEqual(mn.direct_nucleon_loglike('directSI', 'half_gauss', dict(res, lim_sigmaN_SI_eq=-1)), 0.)
+        res = {'R_DD_LZ': 10., 'R_DD_PICO': 100., 'R_DD_XLZD': 1e6, 'sigmaN_SI_eq': 1e-46}
+        # R_max = 100 (PICO), width 0.2 (smallest of directSI 0.5 and directSD_p 0.2; directSD_n disabled)
+        self.assertAlmostEqual(mn.direct_nucleon_half_gauss(res), -0.5*(2/0.2)**2)
+        self.assertEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_LZ=0.5, R_DD_PICO=-1)), 0.)
+        self.assertEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_LZ=-1, R_DD_PICO=-1)), 0.)
+        self.assertAlmostEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_PICO=-1)), -0.5*(1/0.2)**2)
+        # legacy width keys only
+        mn.options['half_gauss_width'] = {'spinSI': 0.01, 'spinSD_p': 0.05, 'spinSD_n': 0.01}
+        mn.options['loglikelihood'] = {'directSD_p': 'half_gauss'}
+        self.assertAlmostEqual(mn.direct_nucleon_half_gauss(res), -0.5*(2/0.05)**2)
+        # gaussian and user unchanged
         self.assertAlmostEqual(mn.direct_nucleon_loglike('directSI', 'gaussian', res), -0.5*(8e-47/1e-47)**2)
         self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'user', res), 0.)
 
     def test_run_folder_dd_limits_plot(self):
-        import ast, json, types
-        from test_sigmav_channel_limits import ENV
+        import json, types
         import run_products
-        tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
-        run = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MADDMRunCmd')
         with tempfile.TemporaryDirectory() as folder:
             root = self.fog_root(folder)
-            scope = dict(ENV, json=json, DD_EQUIVALENT_KEYS=('SI_eq', 'SD_n_eq', 'SD_p_eq'),
-                         direct_references=types.SimpleNamespace(
-                curves=lambda rho: refs.curves(rho, root=root), FOG_SOURCE=refs.FOG_SOURCE))
-            for node in run.body:
-                if isinstance(node, ast.FunctionDef) and node.name in ('write_dd_limits', 'xlzd_exposure'):
-                    exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
+            scope = self.run_scope('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_curves',
+                                   json=json, direct_references=types.SimpleNamespace(
+                                       curves=lambda rho: refs.curves(rho, root=root),
+                                       evaluate=lambda m, rhoDM: refs.evaluate(m, rhoDM=rhoDM, root=root),
+                                       FOG_SOURCE=refs.FOG_SOURCE))
+            def point(self, m):
+                # constant R = 2 (LZ, SI curve), 0.5 (PICO), sigma_X fixed
+                lz = {'SI': 2e-47, 'SD_n': 1e-41, 'SD_p': 1e-40}
+                return ({'LZ': {'sigma_eq': lz, 'curves': ('SI', 'SD_n', 'SD_p')},
+                         'PICO': {'sigma_eq': {'SD_p': 1e-41}, 'curves': ('SD_p',)}},
+                        {'SI_p': 1e-47, 'SI_n': 1.1e-47, 'SD_p': 1e-42, 'SD_n': 0.})
             h = types.SimpleNamespace(maddm_card={'rhoDM': .6, 'xlzd_limits': '1000ty'},
                                       proc_characteristics={'dm_candidate': [1000022]},
                                       param_card=types.SimpleNamespace(get_value=lambda *a: 50.),
@@ -196,7 +250,8 @@ class ReferenceTests(unittest.TestCase):
                                                     'sigmaN_SD_p_eq': 5e-41},
                                       limits=scope['ExpConstraints']())
             h.limits.load_constraints()
-            for name in ('write_dd_limits', 'xlzd_exposure'):
+            h.dd_rescaling_point = types.MethodType(point, h)
+            for name in ('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_curves'):
                 setattr(h, name, types.MethodType(scope[name], h))
             out = Path(folder)/'run_01'; out.mkdir()
             h.write_dd_limits(str(out))
@@ -206,13 +261,55 @@ class ReferenceTests(unittest.TestCase):
             labels = {(c['kind'], c['nucleons'], c['label']) for c in data['curves']}
             self.assertIn(('SI', 'pn', 'LZ (2024)'), labels)
             self.assertIn(('SI', 'pn', 'Xe neutrino fog'), labels)
-            if (refs.ROOT/'vendor/RAPIDD_for_DM/lib/experiments/XLZD').is_dir():
-                self.assertIn(('SD', 'n', 'XLZD 1000 t yr (projected)'), labels)
             fog = next(c for c in data['curves'] if c['style'] == 'fog' and c['kind'] == 'SI')
             np.testing.assert_allclose(fog['sigma'], [.5e-40, .5e-44])
+            resc = {c['experiment']: c for c in data['rescaled_curves']}
+            self.assertEqual(set(resc), {'LZ', 'PICO', 'XLZD', 'fog'})
+            lz = resc['LZ']
+            self.assertLessEqual(len(lz['mass']), 25)
+            self.assertAlmostEqual(lz['mass'][-1], 500.)
+            # LZ: sigma_X / R with R = sigma_eq/lim_SI at each mass; the zero cross section is omitted (null)
+            lim_si = [h.limits.SI_max(m) for m in lz['mass']]
+            self.assertEqual([v is None for v in lz['sigma']['SI_n']], [l <= 0 for l in lim_si])
+            np.testing.assert_allclose([v for v in lz['sigma']['SI_n'] if v is not None],
+                                       [1.1e-47*l/2e-47 for l in lim_si if l > 0], rtol=1e-10)
+            self.assertTrue(all(v is None for v in lz['sigma']['SD_n']))
+            self.assertEqual(lz['curve'][-1], 'SI')
+            # the fog rescaled with the LZ factor: fog_SI * sigma_X / sigma_eq_SI
+            f = resc['fog']
+            i = int(np.argmin(np.abs(np.array(f['mass']) - 10.)))
+            self.assertAlmostEqual(f['sigma']['SI_p'][i] / (refs.evaluate(f['mass'][i], rhoDM=.6, root=root)
+                                                            ['neutrino_fog_SI'] * 1e-47/2e-47), 1., places=8)
+            # the four model points against the rescaled curves, also without the published curves
+            from plotting import signal_plots
+            self.assertTrue(signal_plots.dd_limits_plot(dict(data, curves=[]), str(out/'only_rescaled.pdf')))
+            self.assertEqual(signal_plots.dd_rescaled_series(data, 'SI_n')[0]['label'], 'LZ 2024')
             run_products.write_run_products(out, recoil=True)
             self.assertTrue((out/'DD_limits.pdf').is_file())
             self.assertIn('DD_limits.pdf', (out/'README.md').read_text())
+
+    def test_set_dd_limits_keeps_values_and_rejects_files(self):
+        """set dd_si_limits / dd_sd_limits: <value> <width> of the gaussian likelihood; a limit file was removed"""
+        import ast, logging, re, types
+        tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
+        sel = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MadDMSelector')
+        nodes = [next(n for n in sel.body if isinstance(n, ast.FunctionDef) and n.name == 'do_set'),
+                 next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'secure_float_f77')]
+        log = logging.getLogger('dd_set_test')
+        scope = dict(logger=log, re=re, logging=logging, MadDMSelector=object)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
+        limits = types.SimpleNamespace(_sigma_SI=-1, _sigma_SI_width=-1, _sigma_SDp=-1, _sigma_SDp_width=-1,
+                                       _sigma_SDn=-1, _sigma_SDn_width=-1, _dd_limit_file={'si': 'lz'})
+        h = types.SimpleNamespace(split_arg=str.split, maddm_set=[], conflict=[], switch={}, limits=limits)
+        with self.assertLogs(log, 'ERROR') as logs:
+            scope['do_set'](h, 'dd_si_limits my_limit.dat')
+            scope['do_set'](h, 'dd_sd_limits p my_limit.dat')
+        self.assertEqual(sum('was removed' in m for m in logs.output), 2)
+        self.assertEqual(limits._dd_limit_file, {'si': 'lz'})
+        scope['do_set'](h, 'dd_si_limits 1e-46 2e-47')
+        scope['do_set'](h, 'dd_sd_limits n 1e-40 1e-41')
+        self.assertEqual((limits._sigma_SI, limits._sigma_SI_width, limits._sigma_SDn), (1e-46, 2e-47, 1e-40))
+        self.assertEqual(limits._sigma_SDp, -1)
 
     def test_first_use_download_is_atomic_and_cached(self):
         with tempfile.TemporaryDirectory() as folder:

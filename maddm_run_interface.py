@@ -113,29 +113,73 @@ __dme_use_xenon1t_pvalue__ = True
 __dme_xenon10_cl__ = 0.9  # confidence level of the XENON10 limit (excluded if p-value < 1 - CL)
 __dme_xenon1t_cl__ = 0.9  # confidence level of the XENON1T test (excluded if p-value < 1 - CL), as arXiv:1907.11485
 
-# Published limits on the DM-nucleon cross sections: (limit key, cross section, experiment, verdict). The limit of
-# the row <key> is lim_sigmaN_<key> and is compared with sigmaN_<cross section>.
-#  - LZ 2024 (xenon): the verdict uses the equivalent cross sections sigmaN_<SI|SD_n|SD_p>_eq of RAPIDD
-#    (rapidd.chiral_eft.equivalent_sigma): the cross section of the reference model of each published curve
-#    (SI isoscalar with the Helm form factor, SD neutrons only, SD protons only) with the same expected LZ signal
-#    as the full model (SI + SD, protons and neutrons, interference and two-body currents included). SD-n and
-#    SD-p are the same data with different reference models: their verdicts agree up to the relative
-#    normalization of the two curves (~10%).
-#  - PICO-60 (19F): sigma_SD_p of the model against the published SD-p limit (19F is proton dominated).
-#  - sigma_p and sigma_n against the LZ limits (verdict False): information only, kept for the scans; comparing
-#    them separately with the limits ignores the proton-neutron interference (and, for SI, that the limit is
-#    isoscalar).
-DD_ROWS = (('SI_eq', 'SI_eq', 'LZ2024', True), ('SD_n_eq', 'SD_n_eq', 'LZ2024', True),
-           ('SD_p_eq', 'SD_p_eq', 'LZ2024', True), ('SD_p', 'SD_p', 'Pico60 (2019)', True),
-           ('SI_p', 'SI_p', 'LZ2024', False), ('SI_n', 'SI_n', 'LZ2024', False), ('SD_n', 'SD_n', 'LZ2024', False))
-# equivalent cross sections of RAPIDD (sigmaN_<key>)
+# DM-nucleon direct detection: the report shows the cross sections of the model as defined by its couplings,
+# sigmaN_<SI_p|SI_n|SD_p|SD_n> (always all four), and for each experiment E the published 90% CL limit rescaled to
+# the model, lim_sigmaN_<X>_resc_<E> = sigma_X / R_E, with one ratio per experiment
+#     R_E = N_model,E / N_ref,E(sigma_lim,E) = sigma_eq,E / sigma_lim,E
+# (expected signal of the full model over the signal of the reference model of the published curve at the limit;
+# RAPIDD chiral EFT: SI + SD, protons and neutrons, interference and two-body currents included,
+# rapidd.calc_dRdE.rescaling_inputs_mdm). The model is excluded by E iff R_E > 1, the same verdict for every X.
+#  - LZ 2024 (xenon, LZ NR efficiency): R from the curve whose reference model is closest to the signal of the model
+#    (SI if the SI signal dominates, else SD_p or SD_n), recorded in DD_LZ_curve; fallback to another curve when it has
+#    no limit at the DM mass.
+#  - PICO-60 (19F, step efficiency at the 3.29 keV threshold, an approximation): SD_p curve.
+#  - XLZD projection (xlzd_limits = 200ty or 1000ty): xenon with the LZ efficiency and reference models (the
+#    different efficiency is neglected); a projected sensitivity, never in the MultiNest likelihood.
+# Special values: R_E = -1 and rescaled limits -1 when no limit is available (mass outside the curves, reference model
+# without signal, no DM-quark process); R_E = 0 (model without signal in E: ALLOWED) and rescaled limits -2 (no
+# sensitivity); a zero cross section sigma_X = 0 has an undefined rescaled limit (-2).
+# The thermal fraction xsi acts on the model side only (Thermal verdict xsi R_E, Thermal column xsi sigma_X).
+# The equivalent cross sections sigmaN_<SI|SD_n|SD_p>_eq (LZ) and the published limits lim_sigmaN_* are kept in the
+# scan output only.
+DD_MODEL_KEYS = ('SI_p', 'SI_n', 'SD_p', 'SD_n')
+# experiment key -> (name, target); XLZD uses the LZ inputs with its own curves
+DD_EXPERIMENTS = collections.OrderedDict((('LZ', ('LZ 2024', 'Xe')), ('PICO', ('PICO-60', 'F')),
+                                          ('XLZD', ('XLZD', 'Xe'))))
+# numeric code of the curve of R in the scan output (DD_<LZ|XLZD>_curve_code): -1 none
+DD_CURVE_CODES = {'SI': 1, 'SD_n': 2, 'SD_p': 3}
+# equivalent cross sections of RAPIDD in LZ (sigmaN_<key>), kept in the scan output and for the gaussian likelihood
 DD_EQUIVALENT_KEYS = ('SI_eq', 'SD_n_eq', 'SD_p_eq')
-# Projected XLZD sensitivities, shown when xlzd_limits (maddm_card) is 200ty or 1000ty: median 90% CL upper limits
-# for 200 or 1000 tonne-years (SI: XLZD Design Book arXiv:2410.17137; SD: arXiv:2203.02309), compared with the
-# equivalent cross sections of LZ (same target; the different efficiency is neglected). The limits of sigma_p,
-# sigma_n (lim_sigmaN_<SI_p|SI_n|SD_p|SD_n>_XLZD) are kept in the scan output.
-DD_ROWS_XLZD = (('SI_eq_XLZD', 'SI_eq'), ('SD_n_eq_XLZD', 'SD_n_eq'), ('SD_p_eq_XLZD', 'SD_p_eq'))
-DD_XLZD_NUCLEON_KEYS = ('SI_p_XLZD', 'SI_n_XLZD', 'SD_p_XLZD', 'SD_n_XLZD')
+# published XLZD projections (median 90% CL upper limits for 200 or 1000 tonne-years; SI: XLZD Design Book
+# arXiv:2410.17137; SD: arXiv:2203.02309), kept in the scan output as lim_sigmaN_<key>
+DD_XLZD_NUCLEON_KEYS = ('SI_p_XLZD', 'SI_n_XLZD', 'SD_p_XLZD', 'SD_n_XLZD', 'SI_eq_XLZD', 'SD_n_eq_XLZD',
+                        'SD_p_eq_XLZD')
+
+
+def dd_rescaling(sigma_eq, curves, limits):
+    """(R, curve) of one experiment: R = sigma_eq[curve] / limits[curve] for the first curve of curves (ordered by
+    preference) with a limit (> 0) and a reference signal (finite sigma_eq); (-1, '') if none"""
+    for curve in curves:
+        lim, seq = limits.get(curve, -1.), sigma_eq.get(curve, float('nan'))
+        if lim is not None and lim > 0 and seq is not None and math.isfinite(seq) and seq >= 0:
+            return seq / lim, curve
+    return -1., ''
+
+
+def dd_rescaled_limit(sigma, R):
+    """limit on the cross section sigma of the model rescaled with R: sigma / R; -1 no limit (R < 0) or no
+    prediction (sigma < 0); -2 no sensitivity (R = 0) or zero cross section"""
+    if R < 0 or sigma < 0:
+        return -1.
+    if R == 0 or sigma == 0:
+        return -2.
+    return sigma / R
+
+
+def dd_rescaled_results(inputs, limits, sigmas):
+    """R_DD_<E>, DD_<E>_curve (and its code), lim_sigmaN_<X>_resc_<E> of the experiments of limits ({E: {curve:
+    published limit}}) from the RAPIDD inputs ({E: {'sigma_eq', 'curves'}}, None without DM-quark process; XLZD uses
+    the LZ inputs) and the cross sections of the model sigmas ({X: sigma_X})"""
+    out = {}
+    for exp, lims in limits.items():
+        src = (inputs or {}).get('LZ' if exp == 'XLZD' else exp)
+        R, curve = dd_rescaling(src['sigma_eq'], src['curves'], lims) if src else (-1., '')
+        out['R_DD_' + exp] = R
+        out['DD_%s_curve' % exp] = curve
+        out['DD_%s_curve_code' % exp] = DD_CURVE_CODES.get(curve, -1)
+        for X in DD_MODEL_KEYS:
+            out['lim_sigmaN_%s_resc_%s' % (X, exp)] = dd_rescaled_limit(sigmas.get(X, -1.), R)
+    return out
 
 
 class DDMediatorCheck:
@@ -309,7 +353,6 @@ class ExpConstraints:
         # the conventions of arXiv:2105.00599), LZ 2024 (arXiv:2410.17036: standard halo model with the
         # conventions of arXiv:2105.00599, which LZ follows; the value is not repeated in the paper), DAMIC-M
         # (arXiv:2503.14617: arXiv:2105.00599) and DarkSide-50 (arXiv:2207.11968, stated).
-        # The limits set by the user (set dd_si_limits / dd_sd_limits) are also assumed at 0.3 GeV/cm^3.
         # The XLZD projections are taken at 0.3 GeV/cm^3 as well (standard halo model, not restated in the papers).
         self._dd_limit_rho = {'si': 0.3, 'sd_proton': 0.3, 'sd_neutron': 0.3, 'sd_proton_lz': 0.3, 'electron': 0.3,
                               'electron_rescaled': 0.3}
@@ -469,7 +512,7 @@ class ExpConstraints:
             raise ValueError('unknown XLZD exposure in %s: use one of %s' % (experiment, ', '.join(cls.XLZD_EXPOSURES)))
         return '%s_xlzd_%s' % (key, exposure)
 
-    def _dd_limit(self, key, mdm, what):
+    def _dd_limit(self, key, mdm, what, quiet=False):
         ''' limit [cm^2] of the limit key at the DM mass mdm and at the local DM density of the run: linear interpolation
         of the table, -1 below its lowest mass. Above the highest tabulated mass the limit is extrapolated as
         sigma(m_max) * mdm / m_max up to DD_EXTRAPOLATION_MAX: for mdm >> m_nucleus the recoil spectrum no longer depends
@@ -480,16 +523,18 @@ class ExpConstraints:
             return -1
         masses, sigmas = np.asarray(self._dd_limit_mdm[key]), np.asarray(self._dd_limit_sigma[key])
         if mdm < np.min(masses):
-            logger.warning('Dark matter mass value %s is outside the range of the %s limit' % (mdm, what))
+            if not quiet:
+                logger.warning('Dark matter mass value %s is outside the range of the %s limit' % (mdm, what))
             return -1
         imax = np.argmax(masses)
         if mdm <= masses[imax]:
             return self._rho_rescale(key, np.interp(mdm, masses, sigmas))
         if mdm > self.DD_EXTRAPOLATION_MAX:
-            logger.warning('Dark matter mass value %s is above %.0e GeV: no %s limit (multiple scattering regime)'
-                           % (mdm, self.DD_EXTRAPOLATION_MAX, what))
+            if not quiet:
+                logger.warning('Dark matter mass value %s is above %.0e GeV: no %s limit (multiple scattering regime)'
+                               % (mdm, self.DD_EXTRAPOLATION_MAX, what))
             return -1
-        if key not in self._dd_extrapolated:
+        if key not in self._dd_extrapolated and not quiet:
             self._dd_extrapolated.add(key)
             logger.info('%s limit extrapolated linearly in the DM mass above %.4g GeV (%s)'
                         % (what, masses[imax], os.path.basename(self._dd_limit_file.get(key, key))))
@@ -541,6 +586,21 @@ class ExpConstraints:
         if nucleon == 'p' and experiment == 'LZ2024':
             key = 'sd_proton_lz'
         return self._dd_limit(key, mdm, 'SD-' + nucleon)
+
+    # limit keys of the published DM-nucleon curves of each experiment (XLZD: + _xlzd_<exposure>)
+    DD_CURVE_LIMIT_KEYS = {'LZ': {'SI': 'si', 'SD_n': 'sd_neutron', 'SD_p': 'sd_proton_lz'},
+                           'PICO': {'SD_p': 'sd_proton'},
+                           'XLZD': {'SI': 'si', 'SD_n': 'sd_neutron', 'SD_p': 'sd_proton'}}
+
+    def dd_curve_limits(self, mdm, experiment, xlzd='', quiet=False):
+        """{curve: published limit [cm^2] at mdm and at the rhoDM of the run (-1 if none)} of the DM-nucleon
+        experiment 'LZ', 'PICO' or 'XLZD' (xlzd = exposure, '200ty' or '1000ty')"""
+        out = {}
+        for curve, key in self.DD_CURVE_LIMIT_KEYS[experiment].items():
+            if experiment == 'XLZD':
+                key = self._xlzd_key(key, 'XLZD_' + xlzd)
+            out[curve] = self._dd_limit(key, mdm, '%s %s' % (experiment, curve), quiet=quiet) if HAS_NUMPY else -1
+        return out
 
     #Returns a value in cm^2
     def DMe_max(self, mdm, rescaled=False, experiment='XENONnT'):
@@ -2272,7 +2332,7 @@ class MADDMRunCmd(cmd.CmdShell):
             result['lim_sigmaN_SD_p'] = self.limits.SD_max(mdm, 'p')
             result['lim_sigmaN_SD_p_LZ'] = self.limits.SD_max(mdm, 'p', 'LZ2024')
             result['lim_sigmaN_SD_n'] = self.limits.SD_max(mdm, 'n')
-            # limits of the equivalent cross sections (LZ 2024)
+            # limits of the equivalent cross sections (LZ 2024), kept in the scan output
             result['lim_sigmaN_SI_eq'] = result['lim_sigmaN_SI_p']
             result['lim_sigmaN_SD_n_eq'] = result['lim_sigmaN_SD_n']
             result['lim_sigmaN_SD_p_eq'] = result['lim_sigmaN_SD_p_LZ']
@@ -2287,13 +2347,14 @@ class MADDMRunCmd(cmd.CmdShell):
                 result['lim_sigmaN_SD_p_eq_XLZD'] = result['lim_sigmaN_SD_p_XLZD']
 
             # no DM-quark process (all the quark alphas are -1): skip the nucleon computation
+            self._dd_rescaling_context = None
+            inputs = None
             if not nucleon_alphas_valid(alphaq_values):
                 for key in ['sigmaN_SI_p', 'sigmaN_SI_n', 'sigmaN_SD_p', 'sigmaN_SD_n']:
                     result[key] = -1
                 for key in DD_EQUIVALENT_KEYS:
                     result['sigmaN_' + key] = -1
             else:
-                from rapidd.calc_dRdE import equivalent_sigma_mdm
                 from rapidd.core import halo_path_from_card
                 rapidd_out_path = pjoin(self.dir_path,'output', self.run_name)
                 # halo table of halo_velocity_profile and its parameters (the default table for the default SHM)
@@ -2301,13 +2362,18 @@ class MADDMRunCmd(cmd.CmdShell):
                 # cross sections in cm^2
                 result['sigmaN_SI_p'], result['sigmaN_SI_n'] = sigmaSI_nucleon_mdm(self.maddm_card, alphaq_values, mdm)
                 result['sigmaN_SD_p'], result['sigmaN_SD_n'] = sigmaSD_nucleon_mdm(self.maddm_card, alphaq_values, mdm)
-                # cross sections equivalent to the model in LZ (always with the chiral EFT structure factors; the model
-                # with the halo of the card, the reference models of the published curves with the default SHM);
-                # -1 (no verdict) if the reference models have no LZ signal at this mass
-                for key, value in equivalent_sigma_mdm(self.maddm_card, alphaq_values, mdm,
-                                                       halo_path=halo_path).items():
-                    result[key] = value if np.isfinite(value) else -1
-
+                # expected LZ and PICO-60 signals of the model and of the reference models of the published curves
+                # (always with the chiral EFT structure factors; the model with the halo of the card, the reference
+                # models with the default SHM): equivalent cross sections and the inputs of R_E
+                self._dd_rescaling_context = (dict((k, list(v)) for k, v in alphaq_values.items()), halo_path)
+                inputs = self.dd_rescaling_inputs(mdm)
+                # equivalent cross sections in LZ (scan output); -1 if the reference model has no LZ signal
+                for key, value in inputs['LZ']['sigma_eq'].items():
+                    result['sigmaN_%s_eq' % key] = value if np.isfinite(value) else -1
+            # one ratio R_E per experiment and the limits rescaled to the four cross sections of the model
+            result.update(dd_rescaled_results(inputs, self.dd_published_limits(mdm),
+                                              dict((X, result['sigmaN_' + X]) for X in DD_MODEL_KEYS)))
+            if inputs is not None:
                 # recoil spectra of the selected targets in dRdE_nucleon.dat (direct_mode = limit_and_rates)
                 if self.direct_rates():
                     from rapidd.calc_dRdE import DDrate_save
@@ -2512,12 +2578,17 @@ class MADDMRunCmd(cmd.CmdShell):
                           'sigmaN_SI_n', 'lim_sigmaN_SI_n',
                           'sigmaN_SD_p', 'lim_sigmaN_SD_p', 'lim_sigmaN_SD_p_LZ',
                           'sigmaN_SD_n', 'lim_sigmaN_SD_n']
-                # equivalent cross sections of LZ and their limits (the verdict of the LZ rows)
+                # equivalent cross sections of LZ and their limits (kept for compatibility)
                 for key in DD_EQUIVALENT_KEYS:
                     order += ['sigmaN_' + key, 'lim_sigmaN_' + key]
                 if self.xlzd_exposure():
                     order += ['lim_sigmaN_' + key for key in DD_XLZD_NUCLEON_KEYS]
-                    order += ['lim_sigmaN_' + key for key, _ in DD_ROWS_XLZD]
+                # one ratio R per experiment (excluded if > 1), the curve of R and the limits rescaled to the model
+                for exp in self.dd_experiments():
+                    order.append('R_DD_' + exp)
+                    if exp != 'PICO':
+                        order.append('DD_%s_curve_code' % exp)
+                    order += ['lim_sigmaN_%s_resc_%s' % (X, exp) for X in DD_MODEL_KEYS]
                 order += list(direct_references.FOG_KEYS)
                 order.append(self.DD_MEDIATOR_FLAG['nucleon'])
 
@@ -4094,22 +4165,126 @@ class MADDMRunCmd(cmd.CmdShell):
         value = str(card['xlzd_limits']).lower() if card is not None and 'xlzd_limits' in card else 'off'
         return value if value in ExpConstraints.XLZD_EXPOSURES else ''
 
-    def direct_detection_rows(self):
-        """Use the current point's predictions and limits in both reports. verdict = False for the rows given as
-        information only (sigma_p, sigma_n against the LZ limits); an equivalent cross section without LZ signal
-        in the reference model (-1) has no verdict (lim = -1)."""
-        def row(key, channel, experiment, verdict, **kw):
-            sig = self.last_results.get('sigmaN_' + channel, -1)
-            lim = self.last_results.get('lim_sigmaN_' + key, -1)
-            if channel in DD_EQUIVALENT_KEYS and sig < 0:
-                lim = -1
-            return dict(n='SigmaN_' + key, sig=sig, lim=lim, exp=experiment, verdict=verdict, **kw)
-        for key, channel, experiment, verdict in DD_ROWS:
-            yield row(key, channel, experiment, verdict)
+    def dd_experiments(self):
+        """DM-nucleon experiments of the report: LZ, PICO-60 and the XLZD projection when xlzd_limits is set"""
+        return ['LZ', 'PICO'] + (['XLZD'] if self.xlzd_exposure() else [])
+
+    def dd_published_limits(self, mdm):
+        """{experiment: {curve: published limit [cm^2]}} at mdm and at the rhoDM of the card (warnings are given by
+        the lim_sigmaN_* of the run)"""
+        self.limits.set_rhoDM(self.maddm_card['rhoDM'])
+        return collections.OrderedDict((exp, self.limits.dd_curve_limits(mdm, exp, self.xlzd_exposure(), quiet=True))
+                                       for exp in self.dd_experiments())
+
+    def dd_rescaling_inputs(self, mdm):
+        """RAPIDD inputs of R_E (rapidd.calc_dRdE.rescaling_inputs_mdm) at the DM mass mdm, with the alphas and the
+        halo of the current point (held fixed when mdm changes)"""
+        from rapidd.calc_dRdE import rescaling_inputs_mdm
+        alphaq, halo_path = self._dd_rescaling_context
+        return rescaling_inputs_mdm(self.maddm_card, alphaq, mdm, ('LZ', 'PICO'), halo_path=halo_path)
+
+    def dd_rescaling_point(self, mdm):
+        """(RAPIDD inputs, {X: sigma_X}) at the DM mass mdm for the alphas of the current point, (None, None) without
+        DM-quark process"""
+        if getattr(self, '_dd_rescaling_context', None) is None:
+            return None, None
+        from rapidd.alpha_map import sigmaSI_nucleon_mdm, sigmaSD_nucleon_mdm
+        alphaq = self._dd_rescaling_context[0]
+        sigma = dict(zip(DD_MODEL_KEYS, tuple(sigmaSI_nucleon_mdm(self.maddm_card, alphaq, mdm)) +
+                         tuple(sigmaSD_nucleon_mdm(self.maddm_card, alphaq, mdm))))
+        return self.dd_rescaling_inputs(mdm), sigma
+
+    def direct_detection_table(self):
+        """DM-nucleon results of the current point for both reports: verdicts = one per experiment (R_E, curve,
+        label, projection), rows = the four model cross sections with their rescaled limit for each experiment"""
+        res = self.last_results
+        verdicts = []
+        for exp in self.dd_experiments():
+            name, target = DD_EXPERIMENTS[exp]
+            curve = res.get('DD_%s_curve' % exp, '')
+            if exp == 'XLZD':
+                label = 'XLZD %s (projected)' % self.xlzd_exposure().replace('ty', ' t yr')
+            else:
+                label = '%s (%s%s)' % (name, target, ', %s curve' % curve if curve else '')
+            verdicts.append(dict(exp=exp, label=label, R=res.get('R_DD_' + exp, -1.), curve=curve,
+                                 projection=exp == 'XLZD'))
+        rows = [dict(n='SigmaN_' + X, key=X, sig=res.get('sigmaN_' + X, -1.),
+                     lims=collections.OrderedDict((v['exp'], res.get('lim_sigmaN_%s_resc_%s' % (X, v['exp']), -1.))
+                                                  for v in verdicts))
+                for X in DD_MODEL_KEYS]
+        return dict(verdicts=verdicts, rows=rows)
+
+    @staticmethod
+    def dd_verdict(R, projection=False):
+        """verdict of R_E (plain text): NO LIMIT (R < 0), EXCLUDED (R > 1), ALLOWED"""
+        if R < 0:
+            return 'NO LIMIT'
+        if R > 1:
+            return 'EXCLUDED (within reach)' if projection else 'EXCLUDED'
+        return 'ALLOWED'
+
+    @staticmethod
+    def dd_limit_text(value):
+        """rescaled limit for the reports: the number, 'no limit' (-1), 'n/a' (-2)"""
+        if value == -2:
+            return 'n/a'
+        if value < 0:
+            return 'no limit'
+        return '%.2e' % value
+
+    def dd_rescaled_curves(self, mdm, m_max, npoints=25):
+        """rescaled_curves of DD_limits.json: for each experiment the limits sigma_X/R_E(m) of the four cross
+        sections on a log grid of DM masses from the lowest tabulated mass of the experiment to m_max, holding the
+        alphas of the point fixed (R_E and sigma_X recomputed at each mass), and the xenon neutrino fog rescaled with
+        the LZ factor (fog of the LZ curve times sigma_X/sigma_eq). Values <= 0 are null."""
+        rho = self.maddm_card['rhoDM']
+        self.limits.set_rhoDM(rho)
         xlzd = self.xlzd_exposure()
-        if xlzd:
-            for key, channel in DD_ROWS_XLZD:
-                yield row(key, channel, 'XLZD ' + xlzd, True, projection=True)
+        lows = []
+        for exp in self.dd_experiments():
+            for curve, key in self.limits.DD_CURVE_LIMIT_KEYS[exp].items():
+                key = self.limits._xlzd_key(key, 'XLZD_' + xlzd) if exp == 'XLZD' else key
+                if key in self.limits._dd_limit_mdm:
+                    lows.append(float(np.min(self.limits._dd_limit_mdm[key])))
+        m_end = min(float(m_max), self.limits.DD_EXTRAPOLATION_MAX)
+        if not lows or min(lows) >= m_end:
+            return []
+        masses = np.geomspace(min(lows), m_end, npoints)
+        curves = collections.OrderedDict((exp, dict(mass=[], curve=[], sigma=dict((X, []) for X in DD_MODEL_KEYS)))
+                                         for exp in self.dd_experiments() + ['fog'])
+        positive = lambda v: float(v) if v is not None and np.isfinite(v) and v > 0 else None
+        for m in masses:
+            inputs, sigma = self.dd_rescaling_point(float(m))
+            if inputs is None:
+                return []
+            limits = collections.OrderedDict((exp, self.limits.dd_curve_limits(float(m), exp, xlzd, quiet=True))
+                                             for exp in self.dd_experiments())
+            out = dd_rescaled_results(inputs, limits, sigma)
+            for exp in self.dd_experiments():
+                c = curves[exp]
+                c['mass'].append(float(m)); c['curve'].append(out['DD_%s_curve' % exp])
+                for X in DD_MODEL_KEYS:
+                    c['sigma'][X].append(positive(out['lim_sigmaN_%s_resc_%s' % (X, exp)]))
+            # neutrino fog rescaled with the LZ factor (the fog of the same curve as R_LZ)
+            fog = direct_references.evaluate(float(m), rhoDM=rho)
+            curve = out['DD_LZ_curve']
+            seq = inputs['LZ']['sigma_eq'].get(curve, float('nan')) if curve else float('nan')
+            f = fog.get('neutrino_fog_' + curve, -1.) if curve else -1.
+            c = curves['fog']
+            c['mass'].append(float(m)); c['curve'].append(curve)
+            for X in DD_MODEL_KEYS:
+                ok = f > 0 and np.isfinite(seq) and seq > 0 and sigma[X] > 0
+                c['sigma'][X].append(positive(f * sigma[X] / seq) if ok else None)
+        result = []
+        for exp, c in curves.items():
+            if exp == 'fog':
+                label, style = 'Xe neutrino fog (LZ rescaling)', 'fog'
+            elif exp == 'XLZD':
+                label, style = 'XLZD %s (projected)' % xlzd.replace('ty', ' t yr'), 'projection'
+            else:
+                label, style = DD_EXPERIMENTS[exp][0], 'limit'
+            result.append(dict(experiment=exp, label=label, style=style, **c))
+        return result
 
     def write_dd_limits(self, directory):
         """DD_limits.json of the run: the DM-nucleon limits (LZ, PICO-60, the XLZD projection when xlzd_limits is
@@ -4146,9 +4321,14 @@ class MADDMRunCmd(cmd.CmdShell):
                     predictions={k: self.last_results.get('sigmaN_' + k, -1.) for k in ('SI_p', 'SI_n', 'SD_p', 'SD_n')},
                     predictions_eq={k[:-3]: self.last_results.get('sigmaN_' + k, -1.) for k in DD_EQUIVALENT_KEYS},
                     curves=curves,
-                    notes=['predictions_eq: cross sections equivalent to the model in LZ (RAPIDD chiral EFT, '
-                           'interference and two-body currents included), compared with the LZ and XLZD curves; '
-                           'predictions: sigma_p, sigma_n (SD_p compared with PICO-60).',
+                    rescaled_curves=self.dd_rescaled_curves(mdm, m_max),
+                    notes=['predictions: the cross sections of the model (sigma_SI_p, sigma_SI_n, sigma_SD_p, '
+                           'sigma_SD_n), compared with rescaled_curves: the limits of each experiment rescaled to the '
+                           'model, sigma_X/R with R = N_model/N_ref(sigma_lim) = sigma_eq/sigma_lim (RAPIDD chiral EFT, '
+                           'alphas held fixed, R recomputed at each mass; null where undefined); the Xe neutrino fog '
+                           'is rescaled with the LZ factor. PICO-60: 19F with a step efficiency at 3.29 keV.',
+                           'predictions_eq: cross sections equivalent to the model in LZ (reference models of the '
+                           'published LZ curves), kept for compatibility; curves: the published limits.',
                            'Limits rescaled by 0.3/rhoDM; above table_max they are extrapolated as sigma(m_max)*mDM/m_max.',
                            'XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309 (projected median 90% CL).',
                            'Neutrino fog: ' + direct_references.FOG_SOURCE + '; reference, not an exclusion.'])
@@ -4224,34 +4404,52 @@ class MADDMRunCmd(cmd.CmdShell):
                 logger.info('No contribution from processes: %s', ', '.join(skip))
 
         if self.mode['direct_nucleon']:
-            # units = self.last_results['GeV2pb*pb2cm2']
-            direct_names = list(self.direct_detection_rows())
+            table = self.direct_detection_table()
+            self.last_results['direct_results'] = table
 
-            self.last_results['direct_results'] = direct_names
+            def colored(R, projection=False):
+                text = self.dd_verdict(R, projection)
+                color = bcolors.GRAY if R < 0 else (bcolors.FAIL if R > 1 else bcolors.OKGREEN)
+                return '%s%-24s%s' % (color, text, bcolors.ENDC)
 
-            logger.info('\n****** Direct detection [cm^2]: ')  
-            logger.info('SigmaN_*_eq: DM-nucleon cross sections equivalent to the model in LZ (same expected signal as '
-                        'the reference model of each LZ limit; RAPIDD chiral EFT, p-n interference and two-body '
-                        'currents included)')
-            for D in direct_names:
-                if not D['verdict']:
-                    continue
-                th_cross = D['sig']* xsi
-                ul = D['lim']
-                self.print_ind(D['n'],th_cross , D['sig'], ul,  thermal=dm_scen ,direc = False , exp=D['exp']) # leave False to avout GeV^-2
-            logger.info('sigma_p and sigma_n (information only: compared separately with the LZ limits they ignore '
-                        'the p-n interference; SD_p is compared with PICO-60 above):')
-            for D in direct_names:
-                if D['verdict']:
-                    continue
-                line = self.form_s(D['n'])
+            logger.info('\n****** Direct detection [cm^2]')
+            logger.info('Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit '
+                        '(excluded if R > 1; RAPIDD chiral EFT, p-n interference and two-body currents included)')
+            for V in table['verdicts']:
+                R = V['R']
+                line = ' {0:34}'.format(V['label'])
                 if dm_scen:
-                    line += self.form_s('Thermal = ' + self.form_n(D['sig'] * xsi)) + '   ' + self.form_s('') + '\t'
-                line += self.form_s('All DM = ' + self.form_n(D['sig']))
+                    th = xsi * R if R > 0 else R
+                    line += 'Thermal model/limit = {0:<9}'.format('%.2g' % th if th >= 0 else '-') + \
+                        colored(th, V['projection'])
+                line += 'model/limit = {0:<9}'.format('%.2g' % R if R >= 0 else '-') + colored(R, V['projection'])
+                if R == 0:
+                    line += ' (no sensitivity)'
                 logger.info(line)
-            if any(D.get('projection') for D in direct_names):
-                logger.info('XLZD %s: projected sensitivity (median 90%% CL; SI arXiv:2410.17137, SD arXiv:2203.02309): '
-                            'EXCLUDED means within the XLZD reach' % self.xlzd_exposure())
+            head = ' {0:28}'.format('Model cross section')
+            if dm_scen:
+                head += '{0:>12}'.format('Thermal')
+            head += '{0:>12}'.format('All DM')
+            for V in table['verdicts']:
+                head += '{0:>16}'.format({'LZ': 'LZ 2024 ul', 'PICO': 'PICO-60 ul', 'XLZD': 'XLZD ul'}[V['exp']])
+            logger.info('')
+            logger.info(head)
+            for D in table['rows']:
+                sig = D['sig']
+                line = ' {0:28}'.format(D['n'])
+                if dm_scen:
+                    line += '{0:>12}'.format(self.form_n(sig * xsi) if sig >= 0 else '-')
+                line += '{0:>12}'.format(self.form_n(sig) if sig >= 0 else '-')
+                for exp, lim in D['lims'].items():
+                    line += '{0:>16}'.format(self.dd_limit_text(lim))
+                logger.info(line)
+            logger.info('ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling '
+                        'ratios of the model) = sigma / R; n/a: zero cross section; no limit: mass outside the curve or '
+                        'no reference signal. PICO-60: 19F with a step efficiency at the 3.29 keV threshold '
+                        '(approximation).')
+            if 'XLZD' in [V['exp'] for V in table['verdicts']]:
+                logger.info('XLZD %s: projected sensitivity (median 90%% CL; SI arXiv:2410.17137, SD arXiv:2203.02309, '
+                            'LZ efficiency): EXCLUDED means within the XLZD reach' % self.xlzd_exposure())
             for line in direct_references.report(self.last_results, self.maddm_card['rhoDM']):
                 if line.startswith('WARNING: '):
                     logger.warning(line[len('WARNING: '):])
@@ -4784,18 +4982,31 @@ class MADDMRunCmd(cmd.CmdShell):
             out.write('# Direct Detection [cm^2]                      #\n')
             out.write('################################################\n\n')
 
-            out.write('# SigmaN_*_eq: DM-nucleon cross sections equivalent to the model in LZ (same expected signal as\n'
-                      '# the reference model of each LZ limit: SI isoscalar, SD neutrons only, SD protons only; RAPIDD\n'
-                      '# chiral EFT, p-n interference and two-body currents included)\n')
-            for D in self.direct_detection_rows():
-                cross = D['sig']
-                ul = D['lim']
-                exp = D['exp']
-                if D.get('projection'):
-                    exp += ' projected sensitivity (median 90% CL)'
-                if not D['verdict']:
-                    exp += ' (information only, no verdict: the LZ verdict uses SigmaN_*_eq)'
-                out.write(form_s(D['n']) + '= ' + form_s('['+ form_n(cross) + ',' + form_n(ul) + ']' ) + '# '+exp + '\n')
+            table = self.direct_detection_table()
+            xsi = self.last_results.get('xsi', 1.)
+            thermal = 0 < xsi < 1
+            out.write('# R_DD_<experiment> = expected signal of the model / signal of the published curve at its 90% CL\n'
+                      '# limit (RAPIDD chiral EFT, p-n interference and two-body currents included): excluded if R > 1.\n'
+                      '# -1: no limit (mass outside the curve, no reference signal); 0: no signal of the model.\n')
+            for V in table['verdicts']:
+                R = V['R']
+                note = '%s: %s' % (V['label'], self.dd_verdict(R, V['projection']))
+                if thermal:
+                    th = xsi * R if R > 0 else R
+                    note += '; Thermal xsi*R = %s %s' % (form_n(th), self.dd_verdict(th, V['projection']))
+                if V['projection']:
+                    note += ' (projected median 90% CL sensitivity, LZ efficiency)'
+                out.write(form_s('R_DD_' + V['exp']) + '= ' + form_s(form_n(R)) + '# ' + note + '\n')
+            columns = (['Thermal'] if thermal else []) + ['All DM'] + \
+                ['%s ul' % {'LZ': 'LZ 2024', 'PICO': 'PICO-60', 'XLZD': 'XLZD'}[V['exp']] for V in table['verdicts']]
+            out.write('# Cross sections of the model [cm^2] and the published limits rescaled to the model (sigma / R):\n'
+                      '# [%s]; -1: no limit or no prediction, -2: n/a (zero cross section) or no sensitivity (R = 0).\n'
+                      '# PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).\n'
+                      % ', '.join(columns))
+            for D in table['rows']:
+                values = ([D['sig'] * xsi if D['sig'] >= 0 else -1.] if thermal else []) + [D['sig']] + \
+                    list(D['lims'].values())
+                out.write(form_s(D['n']) + '= [' + ', '.join(form_n(v) for v in values) + ']\n')
             for line in direct_references.report(self.last_results, self.maddm_card['rhoDM']):
                 out.write(('' if line.startswith(direct_references.FOG_KEYS) else '# ')+line+'\n')
             flag = self.last_results.get(self.DD_MEDIATOR_FLAG['nucleon'], -1)
@@ -6087,45 +6298,34 @@ When you are done with such edition, just press enter (or write 'done' or '0')
             start = 0
 
         #For setting the exp. constraints
-        elif args[0] == 'dd_si_limits':
-            if len(args) >2:
-                self.limits._sigma_SI = secure_float_f77(args[1])
-                self.limits._sigma_SI_width = secure_float_f77(args[2])
+        # set dd_si_limits <value> <width> / set dd_sd_limits <p|n> <value> <width>: hypothetical measured DM-nucleon
+        # signal of the gaussian MultiNest likelihood. User-loaded limit curves (a file argument) were removed: the
+        # limits rescaled to the model need the target, efficiency and reference model of each curve.
+        elif args[0] in ('dd_si_limits', 'dd_sd_limits'):
+            usage = ('set dd_si_limits <observed value> <uncertainty>' if args[0] == 'dd_si_limits' else
+                     'set dd_sd_limits <p or n> <observed value> <uncertainty>')
+            values = args[1:] if args[0] == 'dd_si_limits' else args[2:]
+            nucleon = None if args[0] == 'dd_si_limits' else (args[1] if len(args) > 1 else '')
+            try:
+                value, width = (secure_float_f77(values[0]), secure_float_f77(values[1])) if len(values) == 2 \
+                    else (None, None)
+            except Exception:
+                value, width = None, None
+            if value is None or nucleon not in (None, 'p', 'n'):
+                if len(values) == 1:
+                    logger.error('%s <file> was removed: user-loaded direct detection limit curves are no longer '
+                                 'supported (the limits are rescaled to the model with the target, efficiency and '
+                                 'reference model of each built-in curve: LZ 2024, PICO-60, XLZD).' % args[0])
+                logger.error('%s needs to be formatted as: %s (hypothetical measured signal of the gaussian '
+                             'MultiNest likelihood)' % (args[0], usage))
+                return
+            if nucleon is None:
+                self.limits._sigma_SI, self.limits._sigma_SI_width = value, width
+            elif nucleon == 'p':
+                self.limits._sigma_SDp, self.limits._sigma_SDp_width = value, width
             else:
-                logger.info('The file you use for direct detection limits will be interpreted as:')
-                logger.info('Column 1 - dark matter mass in GeV')
-                logger.info('Column 2 - upper limit on direct detection cross section in pb')
-                self.limits._dd_limit_file['si'] = args[1]
-                self.limits.load_constraints()
-
-        elif args[0] == 'dd_sd_limits':
-
-            if len(args) > 3:
-                if args[1] == 'p':
-                    self.limits._sigma_SDp = args[2]
-                    self.limits._sigma_SDp_width = args[3]
-                elif args[1] == 'n':
-                    self.limits._sigma_SDn = args[2]
-                    self.limits._sigma_SDn_width = args[3]
-
-                else:
-                    logger.error('set dd_sd_limits needs to be formatted as:')
-                    logger.error('set dd_sd_limits <p or n> <observed val> <uncertainty>, or')
-                    logger.error('set dd_sd_limits <p or n> <limit filename>, or')
-            else:
-                logger.info('The file you use for direct detection limits will be interpreted as:')
-                logger.info('Column 1 - dark matter mass in GeV')
-                logger.info('Column 2 - upper limit on direct detection cross section in pb')
-                if args[1] == 'p':
-                    self.limits._dd_limit_file['sd_proton'] = args[2]
-                elif args[2] == 'n':
-                    self.limits._dd_limit_file['sd_neutron'] = args[2]
-                else:
-                    logger.error('set dd_sd_limits needs to be formatted as:')
-                    logger.error('set dd_sd_limits <p or n> <observed val> <uncertainty>, or')
-                    logger.error('set dd_sd_limits <p or n> <limit filename>, or')
-
-                self.ExpConstraints.load_constraints()
+                self.limits._sigma_SDn, self.limits._sigma_SDn_width = value, width
+            return
 
         elif args[0] == 'relic_limits':
             logger.info('The info is interpreted as: <Oh^2>, CL width')
@@ -6729,39 +6929,50 @@ class Multinest(object):
         self.counter = 0
         #self.Fermi   = Fermi_bounds()
 
-    # direct detection likelihoods of the multinest card: (equivalent cross section, its limit (LZ 2024), and for SD-p
-    # also the PICO-60 comparison of sigma_SD_p; legacy name of the half-gauss width)
-    DIRECT_NUCLEON_LIKELIHOODS = {'directSI': ('SI_eq', None, 'spinSI'),
-                                  'directSD_p': ('SD_p_eq', 'SD_p', 'spinSD_p'),
-                                  'directSD_n': ('SD_n_eq', None, 'spinSD_n')}
+    # DM-nucleon observables of the multinest card: (equivalent cross section of the gaussian likelihood, legacy name
+    # of the half-gauss width)
+    DIRECT_NUCLEON_LIKELIHOODS = {'directSI': ('SI_eq', 'spinSI'),
+                                  'directSD_p': ('SD_p_eq', 'spinSD_p'),
+                                  'directSD_n': ('SD_n_eq', 'spinSD_n')}
+    # experiments of the half-gauss DM-nucleon likelihood (the XLZD projection never enters)
+    DIRECT_NUCLEON_EXPERIMENTS = ('LZ', 'PICO')
+
+    def direct_nucleon_half_gauss_enabled(self):
+        """DM-nucleon observables of the multinest card with the half_gauss likelihood"""
+        return [obs for obs in self.DIRECT_NUCLEON_LIKELIHOODS
+                if self.options.get('loglikelihood', {}).get(obs) == 'half_gauss']
+
+    def direct_nucleon_half_gauss(self, results):
+        """The single half-gauss DM-nucleon term of a point, added once whatever the number of half_gauss observables
+        among directSI, directSD_p, directSD_n: R_max = max(R_DD_LZ, R_DD_PICO) (expected signal of the model over the
+        signal at the published limit of the most constraining experiment; the XLZD projection never enters),
+          -0.5 (log10 R_max / width)^2 if R_max > 1, else 0,
+        with width (log10 of the Gaussian width) the smallest half_gauss_width of the enabled observables (the legacy
+        names spinSI, spinSD_p, spinSD_n are still read). No contribution when no R is available (all -1)."""
+        enabled = self.direct_nucleon_half_gauss_enabled() or list(self.DIRECT_NUCLEON_LIKELIHOODS)
+        widths = self.options['half_gauss_width']
+        width = min(widths.get(obs, widths.get(self.DIRECT_NUCLEON_LIKELIHOODS[obs][1], 0.01)) for obs in enabled)
+        if not getattr(self, '_direct_nucleon_info', False):
+            self._direct_nucleon_info = True
+            logger.info('DM-nucleon likelihood: directSI, directSD_p and directSD_n are combined into one half-gauss '
+                        'term from R_max = max(R_DD_LZ, R_DD_PICO) (model signal over the signal at the limit of the '
+                        'most constraining experiment), width %s.' % width)
+        R = max(results.get('R_DD_' + exp, -1.) for exp in self.DIRECT_NUCLEON_EXPERIMENTS)
+        if R > 1:
+            return -0.5*pow(np.log10(R), 2)/pow(width, 2)
+        return 0.
 
     def direct_nucleon_loglike(self, obs, likelihood, results):
         """log-likelihood of the DM-nucleon results for the multinest observable obs (directSI, directSD_p,
-        directSD_n). The prediction is the cross section equivalent to the model in LZ (sigmaN_SI_eq, sigmaN_SD_p_eq,
-        sigmaN_SD_n_eq: the cross section of the reference model of each LZ limit with the same expected LZ signal,
-        proton-neutron interference and two-body currents included), compared with the LZ 2024 limit at the rhoDM of
-        the card (lim_sigmaN_*_eq):
-          half_gauss: -0.5 (log10(sigma/limit)/width)^2 above the limit, 0 below (width: log10 of the Gaussian width,
-                      from the multinest card); for SD-p the most constraining of LZ (sigma_eq) and PICO-60 (sigma_SD_p
-                      against its SD-p limit);
-          gaussian:   -0.5 ((sigma - measured)/width)^2 with the values of set dd_si_limits / dd_sd_limits <value> <width>;
-          user / '':  0 (add your own log-likelihood here).
-        No contribution (0) when the prediction or the limit is not available (-1: no DM-quark process, DM mass outside
-        the limit tables or below the LZ threshold)."""
-        eq_key, naive_key, legacy_width = self.DIRECT_NUCLEON_LIKELIHOODS[obs]
+        directSD_n):
+          half_gauss: the single term of direct_nucleon_half_gauss (myloglike adds it once per point);
+          gaussian:   -0.5 ((sigma - measured)/width)^2 with the values of set dd_si_limits / dd_sd_limits <value> <width>,
+                      sigma the cross section equivalent to the model in LZ (sigmaN_SI_eq, sigmaN_SD_p_eq, sigmaN_SD_n_eq);
+          user / '':  0 (add your own log-likelihood here)."""
+        eq_key = self.DIRECT_NUCLEON_LIKELIHOODS[obs][0]
         sigma = results.get('sigmaN_' + eq_key, -1)
         if likelihood == 'half_gauss':
-            widths = self.options['half_gauss_width']
-            width = widths.get(obs, widths.get(legacy_width, 0.01))
-            def half_gauss(prediction, limit):
-                if prediction > 0 and limit > 0 and prediction > limit:
-                    return -0.5*pow(np.log10(limit/prediction), 2)/pow(width, 2)
-                return 0.
-            contrib = half_gauss(sigma, results.get('lim_sigmaN_' + eq_key, -1))
-            if naive_key:
-                contrib = min(contrib, half_gauss(results.get('sigmaN_' + naive_key, -1),
-                                                  results.get('lim_sigmaN_' + naive_key, -1)))
-            return contrib
+            return self.direct_nucleon_half_gauss(results)
         if likelihood == 'gaussian':
             limits = self.maddm_run.limits
             value, width = {'directSI': (limits._sigma_SI, limits._sigma_SI_width),
@@ -6822,7 +7033,9 @@ class Multinest(object):
                 self.output_observables.append('sigmaN_SI_p')
                 self.output_observables.append('sigmaN_SD_n')
                 self.output_observables.append('sigmaN_SD_p')
-                # cross sections equivalent to the model in LZ (used by the direct detection likelihood)
+                # ratios of the DM-nucleon likelihood (model signal / signal at the limit) and the cross sections
+                # equivalent to the model in LZ (gaussian likelihood)
+                self.output_observables += ['R_DD_LZ', 'R_DD_PICO']
                 for key in DD_EQUIVALENT_KEYS:
                     self.output_observables.append('sigmaN_' + key)
 
@@ -7055,6 +7268,11 @@ class Multinest(object):
         # sum of the SI, SD-p and SD-n log-likelihoods
         if 'direct_nucleon' in self.likelihood_parts:
             cube[ndim_obs+self.likelihood_parts.index('direct_nucleon')] = 0
+            # one half-gauss DM-nucleon term per point, from the most constraining experiment
+            if self.maddm_run.mode['direct_nucleon'] and self.direct_nucleon_half_gauss_enabled():
+                direct_contrib = self.direct_nucleon_half_gauss(results)
+                cube[ndim_obs+self.likelihood_parts.index('direct_nucleon')] += direct_contrib
+                chi += direct_contrib
 
         for obs, likelihood in (self.options.get('loglikelihood')).items():
 
@@ -7089,8 +7307,9 @@ class Multinest(object):
                 cube[ndim_obs+self.likelihood_parts.index('relic')] = relic_contrib
                 chi += relic_contrib
 
-            # direct detection (DM-nucleon): equivalent cross sections against the LZ limits, sigma_SD_p against PICO-60
-            if self.maddm_run.mode['direct_nucleon'] and obs in self.DIRECT_NUCLEON_LIKELIHOODS:
+            # direct detection (DM-nucleon): half_gauss is one term per point (added once, below the loop)
+            if self.maddm_run.mode['direct_nucleon'] and obs in self.DIRECT_NUCLEON_LIKELIHOODS \
+                    and likelihood != 'half_gauss':
                 if 'direct_nucleon' in self.likelihood_parts:
                     index = ndim_obs+self.likelihood_parts.index('direct_nucleon')
                     direct_contrib = self.direct_nucleon_loglike(obs, likelihood, results)

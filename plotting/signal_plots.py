@@ -192,7 +192,94 @@ def gce_plot(result, output):
     fig.savefig(output,format='pdf',dpi=600);plt.close(fig)
 
 
+DD_MODEL_PANELS = (('SI_p', 'SI', 'p', r'$\sigma_{\rm SI}^{p}$'), ('SI_n', 'SI', 'pn', r'$\sigma_{\rm SI}^{n}$'),
+                   ('SD_p', 'SD', 'p', r'$\sigma_{\rm SD}^{p}$'), ('SD_n', 'SD', 'n', r'$\sigma_{\rm SD}^{n}$'))
+DD_RESCALED_STYLE = {'LZ': ('#1c6ba0', '-'), 'PICO': ('#d7902a', '-'), 'XLZD': ('#6a3d9a', '--'), 'fog': ('#777777', ':')}
+
+
+def dd_rescaled_series(result, key):
+    """[{label, color, ls, mass, sigma}] of the rescaled limits of the model cross section key (SI_p, SI_n, SD_p,
+    SD_n) in DD_limits.json (rescaled_curves), without the undefined (null or <= 0) values"""
+    series = []
+    for c in result.get('rescaled_curves', []):
+        m = np.asarray(c['mass'], float)
+        y = np.asarray([np.nan if v is None else v for v in c['sigma'].get(key, [])], float)
+        if len(y) != len(m):
+            continue
+        ok = np.isfinite(y) & (y > 0) & (m > 0)
+        if not np.any(ok):
+            continue
+        color, ls = DD_RESCALED_STYLE.get(c['experiment'], ('#444444', '-'))
+        series.append(dict(label=c['label'], color=color, ls=ls, mass=m[ok], sigma=y[ok]))
+    return series
+
+
 def dd_limits_plot(data, output):
+    """The four DM-nucleon cross sections of the model (one panel each: SI_p, SI_n, SD_p, SD_n; markers at mDM,
+    hollow for the thermal fraction) against the limits of LZ, PICO-60 and the XLZD projection rescaled to the model
+    (sigma_X/R, rescaled_curves of DD_limits.json) and the xenon neutrino fog rescaled with the LZ factor; the
+    published curves of the same kind are drawn faint for reference. Files without rescaled_curves are plotted as
+    before (dd_limits_plot_published)."""
+    import json
+    result = json.loads(Path(data).read_text()) if not isinstance(data, dict) else data
+    if 'rescaled_curves' not in result:
+        return dd_limits_plot_published(result, output)
+    quiet_plot_logging()
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({'font.family':'DejaVu Sans','font.size':11,'pdf.fonttype':42,'savefig.dpi':600})
+    mdm, xsi = float(result['mDM']), float(result.get('xsi', 1.))
+    fig, axs = plt.subplots(2, 2, figsize=(13., 10.), constrained_layout=True)
+    plotted = False
+    # mass range of the rescaled curves (the published curves are clipped to it)
+    grid = [m for c in result['rescaled_curves'] for m in c['mass']]
+    m_lo, m_hi = (min(grid), max(grid)) if grid else (0., np.inf)
+    for ax, (key, kind, nucleons, name) in zip(axs.ravel(), DD_MODEL_PANELS):
+        ax.set_xscale('log'); ax.set_yscale('log')
+        ax.grid(which='major', alpha=.35); ax.grid(which='minor', alpha=.12)
+        ax.tick_params(which='both', direction='in', top=True, right=True)
+        for curve in result.get('curves', []):
+            # published curves of the same kind, faint (their reference model is not the model)
+            if curve['kind'] != kind or curve['style'] == 'fog' or (kind == 'SD' and curve['nucleons'] != nucleons):
+                continue
+            m, y = np.asarray(curve['mass'], float), np.asarray(curve['sigma'], float)
+            ok = np.isfinite(m) & np.isfinite(y) & (m >= m_lo) & (m <= m_hi) & (y > 0)
+            if np.any(ok):
+                ax.plot(m[ok], y[ok], color='#bbbbbb', lw=.9, ls='--' if curve['style'] == 'projection' else '-',
+                        zorder=1)
+        for c in dd_rescaled_series(result, key):
+            ax.plot(c['mass'], c['sigma'], color=c['color'], ls=c['ls'], lw=1.9,
+                    label=c['label'] if 'rescaling' in c['label'] else c['label'] + ' (rescaled)')
+            plotted = True
+        sigma = float(result['predictions'].get(key, -1.) if result['predictions'].get(key) is not None else -1.)
+        if np.isfinite(sigma) and sigma > 0:
+            ax.plot([mdm], [sigma], marker='o', ms=8, ls='none', color='#c2542e', mec='black', label=name + ' (all DM)')
+            if 0. < xsi < 1.:
+                ax.plot([mdm], [sigma*xsi], marker='o', ms=8, ls='none', mfc='none', color='#c2542e',
+                        label=r'$\xi\,$' + name + ' (thermal)')
+            plotted = True
+        elif sigma == 0:
+            ax.text(.5, .92, 'zero cross section in this model: no rescaled limit', transform=ax.transAxes,
+                    ha='center', fontsize=9, color='#555555')
+        ax.axvline(mdm, color='#999999', lw=.8, ls='-.', zorder=0)
+        ax.set_xlabel(r'Dark matter mass $m_{\rm DM}$ [GeV]')
+        ax.set_ylabel(name + ' [cm$^2$]')
+        ax.set_title('%s; $\\rho_{\\rm DM}$ = %.3g GeV/cm$^3$' % (name, float(result['rhoDM'])))
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend(loc='best', frameon=False, fontsize=8)
+    fig.supxlabel('Rescaled limits: published 90% CL limits rescaled to the model, $\\sigma_X/R$ with '
+                  '$R = N_{\\rm model}/N_{\\rm ref}(\\sigma_{\\rm lim})$ (couplings of the point held fixed); grey: published '
+                  'curves (reference models). PICO-60: 19F, step efficiency at 3.29 keV.\n'
+                  'Neutrino fog: O’Hare (2021), arXiv:2109.03116, rescaled with the LZ factor; reference, not an exclusion.',
+                  fontsize=8)
+    if plotted:
+        fig.savefig(output, format='pdf', dpi=600)
+    plt.close(fig)
+    return plotted
+
+
+def dd_limits_plot_published(data, output):
     """SI (left) and SD (right) DM-nucleon cross sections of the run (markers at mDM, hollow for the
     thermal fraction) against the limits, the XLZD projection and the xenon neutrino fog of DD_limits.json:
     the equivalent cross sections (predictions_eq) on the xenon curves and sigma_SD_p on the PICO-60 curve
