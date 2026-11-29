@@ -13,15 +13,18 @@ For nuclear recoil interactions, MadDM compares the model with the upper limits 
 ``xlzd_limits`` in the ``maddm_card.dat``, with the projected XLZD sensitivity), and uses the
 `RAPIDD <https://github.com/cheekyparticle/RAPIDD_for_DM>`_ module to evaluate the differential recoil spectra.
 
-The LZ limits are published for reference models (an isoscalar SI coupling, SD couplings to neutrons only or to protons
-only), while a model couples to protons and neutrons, whose amplitudes interfere in the nucleus. MadDM therefore compares
-with the LZ limits the **equivalent cross sections** ``SigmaN_SI_eq``, ``SigmaN_SD_n_eq`` and ``SigmaN_SD_p_eq``: the cross
-section of the reference model of each limit that gives the same expected number of events in LZ as the full model
-(SI and SD couplings, protons and neutrons, with the chiral EFT structure factors and their two-body currents).
-Comparing the proton and neutron cross sections separately with the limits would ignore the interference: it can exclude
-models whose xenon signal cancels, or (for SI couplings to protons only) be too aggressive by :math:`(A/Z)^2 \\simeq 6`,
-because the SI limit is isoscalar. See the direct detection section of the documentation for the details and the limits of
-validity (the comparison is exact when the spectrum has the same shape as the reference one).
+The limits are published for reference models (an isoscalar SI coupling, SD couplings to neutrons only or to protons
+only), while a model couples to protons and neutrons, whose amplitudes interfere in the nucleus. MadDM therefore shows the
+four cross sections **of the model** (``SigmaN_SI_p``, ``SigmaN_SI_n``, ``SigmaN_SD_p``, ``SigmaN_SD_n``) and, next to each
+one, the limit of each experiment **rescaled to the model**: the limit the experiment would have published on that cross
+section for a model with the same coupling ratios. For each experiment RAPIDD computes one ratio
+:math:`R = N_{\\rm model}/N_{\\rm ref}(\\sigma_{\\rm lim})`, the expected signal of the full model (SI and SD couplings, protons
+and neutrons, chiral EFT structure factors with their two-body currents) over the signal of the reference model of the
+published curve at the limit: the model is excluded if :math:`R > 1`, and the rescaled limit on each cross section is
+:math:`\\sigma/R`. Comparing the proton and neutron cross sections directly with the published curves would ignore the
+interference: it can exclude models whose xenon signal cancels, or (for SI couplings to protons only) be too aggressive by
+:math:`(A/Z)^2 \\simeq 6`, because the SI limit is isoscalar. See the direct detection section of the documentation for the
+details and the limits of validity (the rescaling is exact when the spectrum has the same shape as the reference one).
 
 
 Example with a simplified scalar-mediated DM model
@@ -78,7 +81,7 @@ prompt you can set it with a shortcut:
   the selected targets computed with RAPIDD (``dRdE_nucleon.dat``, ``dRdE_electron.dat``) and, for DM-electron scattering in
   xenon, the XENON10 and XENON1T S2 spectra and limits;
 * ``limit``: only the cross sections and the comparison with the exclusion limits (LZ 2024, PICO-60 and XENONnT), without
-  recoil spectra. It is faster, for instance in scans. The equivalent cross sections compared with LZ are computed in both modes.
+  recoil spectra. It is faster, for instance in scans. The ratios R and the rescaled limits are computed in both modes.
 
 The targets of the recoil spectra are chosen in the ``maddm_card.dat`` (comma-separated lists, one column per target in the
 output files):
@@ -96,7 +99,7 @@ The XENON10 and XENON1T results need ``xe`` among the electron targets. With ``l
 annual modulation of the rates (``set direct_modulation True``, see below).
 
 Once you are all set, you can run the process by pressing Enter. This module will first evaluate the DM-nucleon cross sections and the
-equivalent cross sections and compare them against the experimental limits from LZ 2024 and PICO-60.
+ratios R of LZ 2024 and PICO-60, with the limits rescaled to the model.
 Next, with ``direct_mode = limit_and_rates``, it will use RAPIDD to compute the differential nuclear recoil rates.
 After running the above commands, the output will look like:
 
@@ -105,16 +108,17 @@ After running the above commands, the output will look like:
     INFO: MadDM Results
     INFO: Local Galactic halo (SHM): rho = 0.3 GeV/cm^3, vMP = 238 km/s, vescape = 544 km/s
     INFO:
-    ****** Direct detection [cm^2]:
-    INFO: SigmaN_*_eq: DM-nucleon cross sections equivalent to the model in LZ (same expected signal as the reference model of each LZ limit; RAPIDD chiral EFT, p-n interference and two-body currents included)
-    INFO: SigmaN_SI_eq        All DM = 6.41e-48       ALLOWED     LZ2024 ul        = 6.48e-47
-    INFO: SigmaN_SD_n_eq      All DM = 9.84e-43       ALLOWED     LZ2024 ul        = 7.59e-42
-    INFO: SigmaN_SD_p_eq      All DM = 3.03e-41       ALLOWED     LZ2024 ul        = 2.33e-40
-    INFO: SigmaN_SD_p         All DM = 0.00e+00       ALLOWED     Pico60 (2019) ul = 4.16e-41
-    INFO: sigma_p and sigma_n (information only: compared separately with the LZ limits they ignore the p-n interference; SD_p is compared with PICO-60 above):
-    INFO: SigmaN_SI_p         All DM = 6.16e-48
-    INFO: SigmaN_SI_n         All DM = 6.14e-48
-    INFO: SigmaN_SD_n         All DM = 0.00e+00
+    ****** Direct detection [cm^2]
+    INFO: Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit (excluded if R > 1; RAPIDD chiral EFT, p-n interference and two-body currents included)
+    INFO:  LZ 2024 (Xe, SI curve)            model/limit = 0.099    ALLOWED
+    INFO:  PICO-60 (F, SD_p curve)           model/limit = 8e-05    ALLOWED
+    INFO:
+    INFO:  Model cross section               All DM      LZ 2024 ul      PICO-60 ul
+    INFO:  SigmaN_SI_p                     6.16e-48        6.22e-47        7.71e-44
+    INFO:  SigmaN_SI_n                     6.14e-48        6.20e-47        7.68e-44
+    INFO:  SigmaN_SD_p                     0.00e+00             n/a             n/a
+    INFO:  SigmaN_SD_n                     0.00e+00             n/a             n/a
+    INFO: ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling ratios of the model) = sigma / R; n/a: zero cross section; no limit: mass outside the curve or no reference signal. PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).
     INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit. https://github.com/cajohare/NeutrinoFog; C. A. J. O'Hare, Phys. Rev. Lett. 127, 251802 (2021), arXiv:2109.03116
     INFO: Rescaled from rho = 0.3 GeV/cm^3 (published tables) to rhoDM = 0.3 GeV/cm^3.
     INFO: neutrino_fog_SI = 4.3291631542e-48 # cm^2; -1 means unavailable
@@ -127,13 +131,19 @@ After running the above commands, the output will look like:
 
 where ``All DM`` refers to the DM-nucleon cross sections in case the DM particle contributes to the entire dark matter density of the universe
 (default model parameters, with a DM mass of 10 GeV).
-In the last column, you can see the upper limits (ul) from the LZ 2024 and PICO-60 experiments, which are compared against the
-equivalent cross sections (LZ) and the SD proton cross section (PICO-60), returning the status of the model (ALLOWED or EXCLUDED).
-This model has only a scalar (SI) coupling: ``SigmaN_SD_n_eq`` and ``SigmaN_SD_p_eq`` are not zero because they are the SI signal
-of the model seen through the SD reference models (LZ sees the sum of the SI and SD signals), and they give approximately the same verdict as
-``SigmaN_SI_eq`` (here sigma_eq/limit = 0.10 for SI and 0.13 for SD: different LZ curves and spectral shapes). The proton and neutron cross sections are given for information, without a verdict.
-The xenon neutrino fog is a reference boundary, not an exclusion limit. ``DD_limits.pdf`` in the run folder shows the equivalent cross sections
-of the run against the LZ limits, the SD proton cross section against the PICO-60 limit, and the neutrino fog as a function of the DM mass.
+The first lines give one verdict per experiment: ``model/limit`` is the ratio R (excluded if R > 1). LZ publishes SI, SD-neutron
+and SD-proton limits from the same data: R uses the curve whose reference model is closest to the signal of the model, here SI.
+PICO-60 (fluorine) gets the same treatment with its SD-proton curve, so it also constrains this SI-only model, through its SI
+signal on fluorine. The table shows the four cross sections of the model (always all four; with a thermal fraction xsi < 1
+also a Thermal column) and, for each experiment, the limit rescaled to the model (``ul`` = sigma / R): the model is excluded
+by an experiment if its cross sections are above the rescaled limits of that experiment, the same verdict for every row.
+Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar curve (6.48e-47 at 10 GeV); the SD
+cross sections are zero and have no rescaled limit (``n/a``). With ``xlzd_limits`` the XLZD projection is added as a third
+experiment (EXCLUDED then means within the XLZD reach).
+The xenon neutrino fog is a reference boundary, not an exclusion limit. ``DD_limits.pdf`` in the run folder shows each of the
+four cross sections of the run against the rescaled limits (and the neutrino fog rescaled with the LZ factor) as a function of
+the DM mass, with the couplings of the point held fixed; ``MadDM_results.txt`` contains the same numbers (``R_DD_LZ``,
+``R_DD_PICO`` and the table, -1 for no limit and -2 for n/a).
 
 Results
 -------
@@ -205,8 +215,8 @@ plot_dd_rates('./plot_data/dRdE_nucleon.dat')
 # :math:`t_i = (i + 1/2)\,\Delta t`, in days since March 22. The Earth velocity has modulus ``vEarth_mod`` (29.8 km/s
 # by default) and the time-dependent direction of Eq. 11 of arXiv:2105.00599; ``vMP``, ``vescape``, ``vSun_*`` and
 # ``rhoDM`` are those of the card, as for the annual-average rates. Each bin needs its own halo table, so the run is
-# slower for many bins. The modulation needs ``direct_mode = limit_and_rates``; the equivalent cross sections and the
-# exclusion limits do not change (they always use the annual-average halo).
+# slower for many bins. The modulation needs ``direct_mode = limit_and_rates``; the ratios R and the
+# rescaled limits do not change (they always use the annual-average halo).
 #
 # The run folder then also contains:
 #

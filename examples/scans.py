@@ -71,8 +71,11 @@ limits ``lim_sigma_e`` and ``lim_sigma_e_rescaled``, the DAMIC-M limits ``lim_si
 ``lim_sigma_e_DAMICM_rescaled`` (rescaled to the RAPIDD silicon response), the DarkSide-50 limit ``lim_sigma_e_DS50`` (-1 outside
 their mass range), with ``limit_and_rates`` the XENON10 and XENON1T limits and p-values ``lim_sigma_e_Xenon10``, ``pvalue_Xenon10``,
 ``lim_sigma_e_Xenon1T``, ``pvalue_Xenon1T`` (the only tests computed from the recoil spectrum of the model), and the
-heavy-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact approximation holds at that point). For DM-nucleon scattering (``direct_nucleon``) the file contains the cross sections ``sigmaN_*``, the
-equivalent cross sections ``sigmaN_*_eq``, their limits ``lim_sigmaN_*`` and the flag ``dd_light_mediator_warning``.
+heavy-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact approximation holds at that point). For DM-nucleon scattering (``direct_nucleon``) the file contains the cross sections ``sigmaN_SI_p``, ``sigmaN_SI_n``,
+``sigmaN_SD_p``, ``sigmaN_SD_n``, the ratios ``R_DD_LZ``, ``R_DD_PICO`` (model signal over the signal at the limit: excluded
+if > 1; ``R_DD_XLZD`` with ``xlzd_limits``), the LZ curve used (``DD_LZ_curve_code``: 1 SI, 2 SD-n, 3 SD-p), the limits
+rescaled to the model ``lim_sigmaN_<SI_p|SI_n|SD_p|SD_n>_resc_<LZ|PICO|XLZD>``, the equivalent cross sections ``sigmaN_*_eq``
+and the published limits ``lim_sigmaN_*`` (compatibility), and the flag ``dd_light_mediator_warning``.
 
 Exiting MadDM
 =============

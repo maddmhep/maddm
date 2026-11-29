@@ -58,8 +58,8 @@ stream and the laboratory velocity; it enters only the recoil rates, since
 the annihilation depends only on the stream speed.
 
 The published direct-detection limits assume the default SHM. The
-cross sections equivalent to the model in LZ (used for the verdict)
-compute the signal of the model with the halo of the card and the
+ratios R of the DM-nucleon verdicts (and the limits rescaled to the
+model) compute the signal of the model with the halo of the card and the
 signal of the reference models of the published curves with the
 default SHM, so they include the effect of a different halo.
 

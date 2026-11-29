@@ -33,10 +33,14 @@ that were produced.
 With Matplotlib installed, MadDM plots available source yields and
 direct-detection rates (``dRdE_nucleon.pdf`` and ``dRdE_electron.pdf``,
 one curve per target). With ``direct_nucleon``, ``DD_limits.pdf``
-compares the SI and SD equivalent cross sections of the run with the
-LZ limits (and the SD-proton cross section with the PICO-60 limit), the XLZD projection (``xlzd_limits = 200ty`` or
-``1000ty``, off by default) and the xenon neutrino fog, all rescaled to
-``rhoDM``; the curves are saved in ``DD_limits.json``. The neutrino-fog
+shows the four cross sections of the run (SI and SD, proton and
+neutron, one panel each) against the limits of LZ, PICO-60 and the XLZD
+projection (``xlzd_limits = 200ty`` or ``1000ty``, off by default)
+rescaled to the model (:math:`\sigma_X/R` on a mass grid up to 10 times the
+DM mass, with the couplings of the point held fixed) and the xenon
+neutrino fog rescaled with the LZ factor, all at ``rhoDM``; the published
+curves are drawn in grey. The curves are saved in ``DD_limits.json``
+(``rescaled_curves``; ``curves`` holds the published limits). The neutrino-fog
 tables (O'Hare, arXiv:2109.03116) are downloaded when the direct-detection
 diagrams are generated, or with ``install neutrino_fog``; ``launch`` never
 downloads them. The antiproton comparison shows the secondary,
@@ -72,7 +76,9 @@ equivalent cross sections (``sigmaN_SI_eq``, ``sigmaN_SD_n_eq``,
 ``sigmaN_SD_p_eq``) with the LZ limits, the XLZD projection and the
 neutrino fog, and the SD-proton cross section with the PICO-60 limit;
 scan tables written before the equivalent cross sections existed are
-plotted with the proton and neutron cross sections. It can locate the
+plotted with the proton and neutron cross sections. The verdict of each
+scan point is in the columns ``R_DD_LZ``, ``R_DD_PICO`` (excluded if
+greater than 1). It can locate the
 lowest chi-square GCE point and integrate the saved source spectra
 for multiplicities. For multiplicities, retain spectra during the
 scan. Missing observables are omitted.

@@ -30,7 +30,9 @@ See the [installation guide](https://maddmhep.github.io/maddm/dev/index.html#ins
 
 Direct detection uses [RAPIDD](https://github.com/cheekyparticle/RAPIDD_for_DM) (`vendor/RAPIDD_for_DM`):
 
-- DM-nucleon scattering: LZ 2024 (equivalent cross sections with the chiral EFT), PICO-60 and the XLZD projections;
+- DM-nucleon scattering: the four cross sections of the model (SI and SD, proton and neutron) against the LZ 2024,
+  PICO-60 and XLZD-projection limits rescaled to the model (one ratio model signal / signal at the limit per
+  experiment, chiral EFT);
   recoil spectra in xenon, germanium, argon and fluorine (`direct_nucleon_targets`).
 - DM-electron scattering: XENONnT (published and rescaled to the RAPIDD atomic responses), DAMIC-M (published and
   rescaled to the RAPIDD silicon response) and DarkSide-50 limits; XENON10 and XENON1T S2-only data, weaker but the
