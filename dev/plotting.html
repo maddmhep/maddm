@@ -495,10 +495,14 @@ that were produced.</p>
 <p>With Matplotlib installed, MadDM plots available source yields and
 direct-detection rates (<code class="docutils literal notranslate"><span class="pre">dRdE_nucleon.pdf</span></code> and <code class="docutils literal notranslate"><span class="pre">dRdE_electron.pdf</span></code>,
 one curve per target). With <code class="docutils literal notranslate"><span class="pre">direct_nucleon</span></code>, <code class="docutils literal notranslate"><span class="pre">DD_limits.pdf</span></code>
-compares the SI and SD equivalent cross sections of the run with the
-LZ limits (and the SD-proton cross section with the PICO-60 limit), the XLZD projection (<code class="docutils literal notranslate"><span class="pre">xlzd_limits</span> <span class="pre">=</span> <span class="pre">200ty</span></code> or
-<code class="docutils literal notranslate"><span class="pre">1000ty</span></code>, off by default) and the xenon neutrino fog, all rescaled to
-<code class="docutils literal notranslate"><span class="pre">rhoDM</span></code>; the curves are saved in <code class="docutils literal notranslate"><span class="pre">DD_limits.json</span></code>. The neutrino-fog
+shows the four cross sections of the run (SI and SD, proton and
+neutron, one panel each) against the limits of LZ, PICO-60 and the XLZD
+projection (<code class="docutils literal notranslate"><span class="pre">xlzd_limits</span> <span class="pre">=</span> <span class="pre">200ty</span></code> or <code class="docutils literal notranslate"><span class="pre">1000ty</span></code>, off by default)
+rescaled to the model (<span class="math notranslate nohighlight">\(\sigma_X/R\)</span> on a mass grid up to 10 times the
+DM mass, with the couplings of the point held fixed) and the xenon
+neutrino fog rescaled with the LZ factor, all at <code class="docutils literal notranslate"><span class="pre">rhoDM</span></code>; the published
+curves are drawn in grey. The curves are saved in <code class="docutils literal notranslate"><span class="pre">DD_limits.json</span></code>
+(<code class="docutils literal notranslate"><span class="pre">rescaled_curves</span></code>; <code class="docutils literal notranslate"><span class="pre">curves</span></code> holds the published limits). The neutrino-fog
 tables (O’Hare, arXiv:2109.03116) are downloaded when the direct-detection
 diagrams are generated, or with <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">neutrino_fog</span></code>; <code class="docutils literal notranslate"><span class="pre">launch</span></code> never
 downloads them. The antiproton comparison shows the secondary,
@@ -524,20 +528,20 @@ python<span class="w"> </span>plot_coupling_mass.py<span class="w"> </span>--hel
 <p><code class="docutils literal notranslate"><span class="pre">plot_sigmav_limits.py</span></code> plots available dwarf and antiproton limits,
 the GCE best fit, theoretical rates and branching fractions, nuclear
 and electron-recoil cross sections and bounds, relic density, freeze-out
-rates, and antideuteron counts. For nuclear recoils it compares the
-equivalent cross sections (<code class="docutils literal notranslate"><span class="pre">sigmaN_SI_eq</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SD_n_eq</span></code>,
-<code class="docutils literal notranslate"><span class="pre">sigmaN_SD_p_eq</span></code>) with the LZ limits, the XLZD projection and the
-neutrino fog, and the SD-proton cross section with the PICO-60 limit;
-scan tables written before the equivalent cross sections existed are
-plotted with the proton and neutron cross sections. It can locate the
+rates, and antideuteron counts. For nuclear recoils it plots the ratios
+<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code> and <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> against the
+exclusion threshold <span class="math notranslate nohighlight">\(R=1\)</span>, and the four cross sections of the
+model; older scan tables are plotted as before (equivalent cross
+sections, or proton and neutron cross sections, against the published
+limits). It can locate the
 lowest chi-square GCE point and integrate the saved source spectra
 for multiplicities. For multiplicities, retain spectra during the
 scan. Missing observables are omitted.</p>
 <p><code class="docutils literal notranslate"><span class="pre">plot_coupling_mass.py</span></code> combines available direct-detection,
 indirect-detection and relic-density information on a mass versus
-coupling plot (nuclear recoils: the equivalent cross sections against
-the LZ and XLZD limits and the neutrino fog, the SD-proton cross
-section against PICO-60). For each observable <span class="math notranslate nohighlight">\(O\propto g^p\)</span>, it projects
+coupling plot (nuclear recoils: the coupling at which each ratio
+<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code>, <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> reaches 1,
+<span class="math notranslate nohighlight">\(g_{\rm lim}=g_{\rm scan}R^{-1/p}\)</span>). For each observable <span class="math notranslate nohighlight">\(O\propto g^p\)</span>, it projects
 the limit from the scan point using
 <span class="math notranslate nohighlight">\(g_{\rm lim}=g_{\rm scan}[O_{\rm lim}/O_{\rm scan}]^{1/p}\)</span>.
 The default direct- and indirect-detection powers are both four and
@@ -567,7 +571,9 @@ the published DAMIC-M limit, its rescaling to the RAPIDD silicon response
 (“DAMIC-M; RAPIDD (QCDark2)”) and DarkSide-50.
 The published and rescaled conventions of XENONnT and of DAMIC-M do not
 both enter the coupling envelope: the published ones are used by default,
-the rescaled ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_rescaled</span></code>.
+the rescaled ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_XENONnT_rescaled</span></code>.
+Scans written before the DM-electron limits were named after their experiment
+(<code class="docutils literal notranslate"><span class="pre">lim_sigma_e</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon10</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon1T</span></code>) are still read.
 A relic-only scan without a freeze-out rate uses the approximate inverse
 abundance scaling instead, marked in the coupling metadata.</p>
 <p>Every curve in the scan summaries has a distinct color, supplemented by

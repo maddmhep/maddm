@@ -495,18 +495,15 @@ relative velocity of two DM particles, where this boost cancels.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SHM</span></code></p></td>
 <td><p>Native Maxwellian with a hard escape cutoff.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SHM_numeric</span></code></p></td>
-<td><p>The same distribution, integrated numerically.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SHM_beta</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SHM_beta</span></code></p></td>
 <td><p>Subtract a constant from the Maxwellian below the cutoff and
 renormalize. <code class="docutils literal notranslate"><span class="pre">halo_beta</span> <span class="pre">=</span> <span class="pre">1</span></code> is the default; 0 recovers SHM.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Lisanti</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Lisanti</span></code></p></td>
 <td><p>Smoothly suppressed high-speed tail, with <code class="docutils literal notranslate"><span class="pre">halo_lisanti_k</span> <span class="pre">=</span> <span class="pre">1.5</span></code>
 by default.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SHM_wLMC</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SHM_wLMC</span></code></p></td>
 <td><p>Add a second boosted, truncated Maxwellian, configured by
 <code class="docutils literal notranslate"><span class="pre">halo_lmc_fraction</span></code>, <code class="docutils literal notranslate"><span class="pre">halo_lmc_vb</span></code>, <code class="docutils literal notranslate"><span class="pre">halo_lmc_sigb</span></code>,
 <code class="docutils literal notranslate"><span class="pre">halo_lmc_vcut</span></code> and <code class="docutils literal notranslate"><span class="pre">halo_lmc_cosb</span></code>.</p></td>
@@ -527,8 +524,8 @@ The cosine <code class="docutils literal notranslate"><span class="pre">halo_lmc
 stream and the laboratory velocity; it enters only the recoil rates, since
 the annihilation depends only on the stream speed.</p>
 <p>The published direct-detection limits assume the default SHM. The
-cross sections equivalent to the model in LZ (used for the verdict)
-compute the signal of the model with the halo of the card and the
+ratios R of the DM-nucleon verdicts (and the limits rescaled to the
+model) compute the signal of the model with the halo of the card and the
 signal of the reference models of the published curves with the
 default SHM, so they include the effect of a different halo.</p>
 <p>For annihilation, MadDM draws two independent velocities
