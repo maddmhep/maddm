@@ -119,12 +119,17 @@ __dme_xenon1t_cl__ = 0.9  # confidence level of the XENON1T test (excluded if p-
 # the model, lim_sigmaN_<X>_resc_<E> = sigma_X / R_E, with one ratio per experiment
 #     R_E = N_model,E / N_ref,E(sigma_lim,E) = sigma_eq,E / sigma_lim,E
 # (expected signal of the full model over the signal of the reference model of the published curve at the limit;
-# RAPIDD chiral EFT: SI + SD, protons and neutrons, interference and two-body currents included,
-# rapidd.calc_dRdE.rescaling_inputs_mdm). The model is excluded by E iff R_E > 1, the same verdict for every X.
+# N_model: RAPIDD chiral EFT, SI + SD, protons and neutrons, interference and two-body currents included, with the
+# halo of the card; N_ref: the signal model and the halo used by the collaboration for the published curve,
+# rapidd.chiral_eft.REFERENCE_MODELS / REFERENCE_HALOS; rapidd.calc_dRdE.rescaling_inputs_mdm). The model is excluded
+# by E iff R_E > 1, the same verdict for every X.
 #  - LZ 2024 (xenon, LZ NR efficiency): R from the curve whose reference model is closest to the signal of the model
 #    (SI if the SI signal dominates, else SD_p or SD_n), recorded in DD_LZ_curve; fallback to another curve when it has
-#    no limit at the DM mass.
-#  - PICO-60 (19F, step efficiency at the 3.29 keV threshold, an approximation): SD_p curve.
+#    no limit at the DM mass. Reference models: Helm (SI) and HMS central (SD), SHM of arXiv:2105.00599.
+#  - PICO-60 (19F, step efficiency at the 3.29 keV threshold, an approximation): SD_p curve. Reference model: the
+#    one-body Sigma' + Sigma'' responses of Fitzpatrick et al. (arXiv:1203.3542), the PICO-60 signal model, 1.31 times
+#    the HMS rate on 19F (so R_PICO = sigma_SD^p / (1.31 sigma_lim) for a proton-only model, same halo), with the PICO-60
+#    halo (v0 = 220, vesc = 544, vEarth = 232 km/s).
 #  - XLZD projection (xlzd_limits = 200ty or 1000ty): xenon with the LZ efficiency and reference models (the
 #    different efficiency is neglected); a projected sensitivity, never in the MultiNest likelihood.
 # Special values: R_E = -1 and rescaled limits -1 when no limit is available (mass outside the curves, reference model
@@ -147,7 +152,8 @@ DD_EQUIVALENT_KEYS = ('SI_eq', 'SD_n_eq', 'SD_p_eq')
 # explanations of the scan columns, written below the numbered header of the scan file
 SCAN_COLUMN_NOTES = (
     ('R_DD_', 'R_DD_<experiment>: expected signal of the model / signal of the published curve at its 90% CL limit '
-              '(excluded if > 1; -1 no limit, 0 no signal); R_DD_PICO always uses the PICO-60 SD_p curve'),
+              '(excluded if > 1; -1 no limit, 0 no signal); R_DD_PICO always uses the PICO-60 SD_p curve, whose '
+              'reference model is the one-body NREFT rate of Fitzpatrick et al. used by PICO-60'),
     ('DD_', 'DD_<experiment>_curve_code: published curve used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p, -1 none'),
     ('DD_LZ_SI_fraction', 'DD_LZ_SI_fraction: fraction of the expected LZ signal of the model from its SI couplings, '
                           'N_SI / (N_SI + N_SD) (-1 no signal)'),
@@ -4334,7 +4340,8 @@ class MADDMRunCmd(cmd.CmdShell):
                            'sigma_SD_n), compared with rescaled_curves: the limits of each experiment rescaled to the '
                            'model, sigma_X/R with R = N_model/N_ref(sigma_lim) = sigma_eq/sigma_lim (RAPIDD chiral EFT, '
                            'alphas held fixed, R recomputed at each mass; null where undefined); the Xe neutrino fog '
-                           'is rescaled with the LZ factor. PICO-60: 19F with a step efficiency at 3.29 keV.',
+                           'is rescaled with the LZ factor. PICO-60: 19F with a step efficiency at 3.29 keV, reference '
+                           'model one-body NREFT (Fitzpatrick et al.) with the PICO-60 halo, as in the published limit.',
                            'predictions_eq: cross sections equivalent to the model in LZ (reference models of the '
                            'published LZ curves), kept for compatibility; curves: the published limits.',
                            'Limits rescaled by 0.3/rhoDM; above table_max they are extrapolated as sigma(m_max)*mDM/m_max.',
@@ -5016,7 +5023,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 ['%s ul' % {'LZ': 'LZ 2024', 'PICO': 'PICO-60', 'XLZD': 'XLZD'}[V['exp']] for V in table['verdicts']]
             out.write('# Cross sections of the model [cm^2] and the published limits rescaled to the model (sigma / R):\n'
                       '# [%s]; -1: no limit or no prediction, -2: n/a (zero cross section) or no sensitivity (R = 0).\n'
-                      '# PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).\n'
+                      '# PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation); reference model of the\n'
+                      '# limit: one-body NREFT of Fitzpatrick et al. with the PICO-60 halo, as in the published analysis.\n'
                       % ', '.join(columns))
             for D in table['rows']:
                 values = ([D['sig'] * xsi if D['sig'] >= 0 else -1.] if thermal else []) + [D['sig']] + \

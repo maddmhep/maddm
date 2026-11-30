@@ -124,6 +124,47 @@ class ReferenceTests(unittest.TestCase):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
         return scope
 
+    def test_pico_ratio_uses_the_pico_signal_model_and_halo(self):
+        """R_DD_PICO of a proton-only SD model with the real RAPIDD inputs: the reference model of the PICO-60 curve
+        is the one-body Fitz2012 rate (the PICO signal model), 1.31 times the HMS one, so R_PICO = sigma_SD^p /
+        (1.31 sigma_lim) with the PICO halo; with the default SHM of the card the faster halo adds 5-15% at 100 GeV"""
+        import sys
+        rapidd_dir = refs.ROOT/'vendor'/'RAPIDD_for_DM'
+        lib = rapidd_dir/'lib'/'build'/('libRAPIDD.dylib' if sys.platform == 'darwin' else 'libRAPIDD.so')
+        if not lib.is_file():
+            self.skipTest('requires the RAPIDD shared library')
+        if str(rapidd_dir) not in sys.path:
+            sys.path.insert(0, str(rapidd_dir))
+        import rapidd
+        from rapidd import chiral_eft as ce
+        from rapidd.calc_dRdE import rescaling_inputs_mdm
+        from rapidd.alpha_map import sigmaSD_nucleon_mdm
+        card = {'rhoDM': 0.3, 'vmp': 238., 'vescape': 544., 'vSun_r': 11.1, 'vSun_phi': 12.2, 'vSun_theta': 7.3,
+                'vEarth_mod': 29.8,
+                'SPu': 0.0153, 'SPd': 0.0191, 'SPs': 0.0447, 'SPg': 1 - 0.0153 - 0.0191 - 0.0447,
+                'SNu': 0.0110, 'SNd': 0.0273, 'SNs': 0.0447, 'SNg': 1 - 0.0110 - 0.0273 - 0.0447,
+                'VPu': 2.0, 'VPd': 1.0, 'VNu': 1.0, 'VNd': 2.0,
+                'AVPu': 0.842, 'AVPd': -0.427, 'AVPs': -0.085, 'AVNu': -0.427, 'AVNd': 0.842, 'AVNs': -0.085,
+                'SigPu': 0.84, 'SigPd': -0.23, 'SigPs': -0.046, 'SigNu': -0.23, 'SigNd': 0.84, 'SigNs': -0.046}
+        # axial-vector alphas with c4_n = 0: alpha_u AVNu + alpha_d AVNd = 0
+        alphaq = {'alpha_u': (0., 0., 1e-6, 0.), 'alpha_d': (0., 0., 1e-6 * 0.427 / 0.842, 0.)}
+        s = self.run_scope()
+        try:
+            for m in (30., 100., 1000.):
+                sig_p, sig_n = sigmaSD_nucleon_mdm(card, alphaq, m)
+                self.assertLess(sig_n, 1e-12 * sig_p)
+                sigma = {'SI_p': 0., 'SI_n': 0., 'SD_p': sig_p, 'SD_n': sig_n}
+                lim = {'PICO': {'SD_p': 0.5 * sig_p}}
+                pico = s['dd_rescaled_results'](
+                    rescaling_inputs_mdm(card, alphaq, m, ('PICO',), halo_path=ce.PICO60_HALO_PATH), lim, sigma)
+                self.assertAlmostEqual(pico['R_DD_PICO'] * 1.31 / 2., 1., delta=0.01)
+                self.assertAlmostEqual(pico['lim_sigmaN_SD_p_resc_PICO'] / (1.31 * 0.5 * sig_p), 1., delta=0.01)
+                shm = s['dd_rescaled_results'](rescaling_inputs_mdm(card, alphaq, m, ('PICO',)), lim, sigma)
+                if m == 100.:
+                    self.assertTrue(1.05 < shm['R_DD_PICO'] / pico['R_DD_PICO'] < 1.15)
+        finally:
+            rapidd.read_halo(rapidd.halo_path)
+
     def test_rescaling_ratio_curve_choice_and_special_values(self):
         """R = sigma_eq/sigma_lim of the preferred curve with a limit (fallback otherwise); rescaled limit
         sigma_X/R; -1 no limit, -2 no sensitivity (R = 0) or zero cross section"""
