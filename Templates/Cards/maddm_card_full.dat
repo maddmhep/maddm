@@ -158,6 +158,7 @@
 
 # Method of computation (affects speed and precision)
    %(sigmav_method)s = sigmav_method ! inclusive, madevent, reshuffling
+   %(dwarf_limits)s = dwarf_limits # enable/disable Fermi-LAT dwarf bounds and likelihoods
    %(fermi_fast_dwarfs)s = fermi_fast_dwarfs # fast combined Fermi-LAT likelihood: top10 by nominal J, or all
    %(indirect_flux_source_method)s   = indirect_flux_source_method ! pythia8, PPPC4DMID, PPPC4DMID_ew
 

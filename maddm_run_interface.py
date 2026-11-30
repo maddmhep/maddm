@@ -70,6 +70,12 @@ def load_numerical_dependencies():
 
 class ModuleMissing(Exception): pass
 
+
+INDIRECT_BOUNDS_OFF_WARNING = (
+    'All continuum indirect-detection bounds/fit analyses are turned off '
+    '(dwarfs, AMS-02 antiprotons and GCE). Continuing with sigmav and other enabled '
+    'results; no bounds or GCE fit will be produced by these three analyses.')
+
 pjoin = os.path.join
 
 logger_tuto = logging.getLogger('tutorial_plugin')
@@ -666,31 +672,48 @@ class Spectra:
     # this function extracts the values of the spectra interpolated linearly between two values mdm_1 and mdm_2                                              
     # mdm is the DM candidate mass, spectrum is gammas, positron etc, channel is the SM annihilation e.g. bbar, hh etc.                        
     def interpolate_spectra(self, sp_dic, mdm = '', spectrum = '' , channel = ''):
-        
+        """Interpolate aligned source yields linearly between tabulated masses."""
         if not HAS_SCIPY:
             raise ModuleMissing('scipy module is required for this functionality.')
-        
-        M   = sp_dic['Masses']
-        dm_min =  max([m for m in M if m <= mdm])  # extracting lower mass limit to interpolate from                                                                  
-        dm_max =  min([m for m in M if m >= mdm])  # extracting upper mass limit to interpolate from                                                                    
 
-        interpolated = []
-        key = channel
-        if dm_min == dm_min :
-            #print(dm_min,dm_min,channel,sp_dic[spectrum])
-            return sp_dic[spectrum][ str(dm_min) ][key]
-        spec_1 = sp_dic[spectrum][ str(dm_min) ][key]
-        spec_2 = sp_dic[spectrum][ str(dm_max) ][key]
-     
-        for x in range(len(spec_1)): # the spectrum values are ordered as 'x' vaues extracted from the Log[10,x] in the PPPC Tables                       
-            interp_function = interp1d([dm_min, dm_max], [spec_1[x],spec_2[x]] )
-            value =  interp_function(mdm)
-            interpolated.append(value)
+        raw_masses = sp_dic['Masses']
+        masses = np.asarray(raw_masses, dtype=float)
+        grid = np.asarray(sp_dic['x'], dtype=float)
+        mass = float(mdm)
+        if (masses.ndim != 1 or masses.size == 0 or
+                np.any(~np.isfinite(masses)) or np.any(masses <= 0) or
+                np.any(np.diff(masses) <= 0)):
+            raise ValueError('Source table must have an ordered positive mass grid')
+        if (grid.ndim != 1 or grid.size < 2 or np.any(~np.isfinite(grid)) or
+                np.any(grid <= 0) or np.any(np.diff(grid) <= 0)):
+            raise ValueError('Source table must have an ordered positive x grid')
+        if not np.isfinite(mass) or not masses[0] <= mass <= masses[-1]:
+            raise ValueError('DM mass %s is outside the source table range [%g, %g] GeV' %
+                             (mdm, masses[0], masses[-1]))
 
-        if len(interpolated)==99:
-            return np.concatenate(([0.0],interpolated))
-        else:
-            return interpolated
+        def aligned_row(index):
+            key = str(raw_masses[index])
+            values = np.asarray(sp_dic[spectrum][key][channel], dtype=float)
+            # The distributed CosmiXs table lacks the first (lowest-x) entry
+            # at 5 GeV: 179 yields for 180 grid points. Restore that zero bin
+            # BEFORE interpolation, including exact-node requests. Using the
+            # grid size also covers the analogous legacy 99/100 layout.
+            if values.ndim == 1 and index == 0 and values.size == grid.size - 1:
+                values = np.concatenate(([0.], values))
+            if values.shape != grid.shape:
+                raise ValueError('Source spectrum %s/%s at %s GeV has shape %s; expected %s' %
+                                 (spectrum, channel, key, values.shape, grid.shape))
+            if np.any(~np.isfinite(values)) or np.any(values < 0):
+                raise ValueError('Source spectrum %s/%s at %s GeV has invalid yields' %
+                                 (spectrum, channel, key))
+            return values.copy()
+
+        upper = int(np.searchsorted(masses, mass))
+        if masses[upper] == mass:
+            return aligned_row(upper)
+        lower = upper - 1
+        weight = (mass - masses[lower]) / (masses[upper] - masses[lower])
+        return (1. - weight)*aligned_row(lower) + weight*aligned_row(upper)
 
     def initialize_spectra(self):
         for k in self.spectra.keys():
@@ -1897,7 +1920,7 @@ class MADDMRunCmd(cmd.CmdShell):
         self.line_experiments = GammaLineExperimentsList()
 
         self.Spectra = Spectra()
-        self.Fermi   = Fermi_bounds()
+        self.Fermi = None  # Load dwarf likelihoods only if their analysis is enabled.
         self.MadDM_version = '3.3'
 
         self.processes_names_map = self.proc_characteristics['processes_names_map']
@@ -2111,6 +2134,11 @@ class MADDMRunCmd(cmd.CmdShell):
             self.run_name = 'run_%02d' % i
 
         self.ask_run_configuration(mode=[], force=force)
+        all_indirect_bounds_off = bool(self.mode['indirect']) and not any(
+            pbar_interface.card_value(self.maddm_card, key, True)
+            for key in ('dwarf_limits', 'pbar_limits', 'gce_fit'))
+        if all_indirect_bounds_off and not self.in_scan_mode and not self.multinest_running:
+            logger.warning(INDIRECT_BOUNDS_OFF_WARNING)
         self._output_level = (self.maddm_card['save_output']
                               if self.in_scan_mode or self.param_card_iterator else 'all')
         mdm = self.param_card.get_value('mass', self.proc_characteristics['dm_candidate'][0])
@@ -2160,6 +2188,7 @@ class MADDMRunCmd(cmd.CmdShell):
 
         # Define a dictionary holding the results
         result = {}
+        result['ID_all_bounds_disabled'] = float(all_indirect_bounds_off)
         self._pbar_fortran_rates = {}
         self._mw_shm_fortran_rates = {}
         self._milky_way_rates = None
@@ -2538,7 +2567,7 @@ class MADDMRunCmd(cmd.CmdShell):
                 if self.mode['indirect']:
                     order.append('taacsID')
                     order.append('tot_SM_xsec')
-                    order.extend(['Fermi_sigmav', 'Fermi_n_dwarfs'])
+                    order.extend(['Fermi_sigmav', 'Fermi_n_dwarfs', 'ID_all_bounds_disabled'])
                     order.extend(pbar_interface.NUMERIC_KEYS)
                     order.append('Fermi_model_sigmav')
                     order.extend(dbar_interface.NUMERIC_KEYS)
@@ -2716,7 +2745,9 @@ class MADDMRunCmd(cmd.CmdShell):
             self.str_processes[name] = process
             result['taacsID#'+name] = result.get('taacsID#'+name, 0.) + value
             result['err_taacsID#'+name] = 0.
-            result['lim_taacsID#'+name] = self.limits.ID_max(mdm, '.'.join(process.final_states))
+            result['lim_taacsID#'+name] = (self.limits.ID_max(mdm, '.'.join(process.final_states))
+                if self.is_spectral_finalstate(process) or
+                pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True) else -1.)
         return True
 
     def _check_inclusive_rates(self):
@@ -2857,7 +2888,9 @@ class MADDMRunCmd(cmd.CmdShell):
                     self.indirect_directories_cross_section_contribution[indirect_directory] += self.last_results['taacsID#%s' %(clean_key)]
                     str_proc = StrProcess(clean_key, self.processes_names_map)
                     self.str_processes[clean_key] = str_proc
-                    self.last_results['lim_taacsID#'+clean_key] = self.limits.ID_max(mdm, ".".join(str_proc.final_states)) if velocity_in_range else -1
+                    self.last_results['lim_taacsID#'+clean_key] = self.limits.ID_max(mdm, ".".join(str_proc.final_states)) if (velocity_in_range and
+                        (self.is_spectral_finalstate(str_proc) or
+                         pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True))) else -1
                     
                 elif key.startswith('xerr'):
                     self.last_results['err_taacsID#%s' %(clean_key)] = value * halo_vel * math.sqrt(3.) * pb2cm3
@@ -2872,7 +2905,10 @@ class MADDMRunCmd(cmd.CmdShell):
     def launch_indirect_computations(self, mdm):
         ''' do indirect detection calculations for continuum spectra '''
         if self.mode['indirect'] == 'sigmav':
-            logger.info('Using channel-by-channel Fermi dSph tables in sigmav mode')
+            if pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True):
+                logger.info('Using channel-by-channel Fermi dSph tables in sigmav mode')
+            else:
+                logger.info('Dwarf analysis disabled; retaining annihilation rates.')
             self.calculate_fermi_limits(mdm)
             return
         closed = getattr(self, '_indirect_no_phase_space', ())
@@ -2882,14 +2918,14 @@ class MADDMRunCmd(cmd.CmdShell):
         try:
             if method.lower().startswith(('pppc', 'cosmixs')):
                 if self.read_tabulatedspectra():
-                    logger.info('Calculating Fermi dSph limit using %s source spectra', method)
+                    logger.info('Prepared %s source spectra', method)
             elif not directories:
                 logger.info('No open annihilation channel: no source spectrum to shower.')
             elif not getattr(self, '_prompt_event_error', None):
                 for directory in directories:
                     self.run_pythia8_for_flux(directory)
                 self.read_py8spectra(directories)
-                logger.info('Calculating Fermi dSph limit using %s source spectra', method)
+                logger.info('Prepared %s source spectra', method)
             else:
                 logger.info('Prompt source spectra unavailable: %s. Continuing with bundled charged fluxes.',
                             self._prompt_event_error)
@@ -2916,6 +2952,19 @@ class MADDMRunCmd(cmd.CmdShell):
         self.last_results['like_nonth']   = -1
         self.last_results['Fermi_status'] = 'not_evaluated'
         self.last_results['Fermi_n_dwarfs'] = -1
+        if not pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True):
+            self.last_results['Fermi_status'] = 'disabled'
+            self.last_results['Fermi_limit_mode'] = 'disabled'
+            self.last_results['Fermi_model_sigmav'] = -1.
+            for key in list(self.last_results):
+                if key.startswith('taacsID#') and not self.is_spectral_finalstate(
+                        self.str_processes[key.split('#', 1)[1]]):
+                    self.last_results['lim_'+key] = -1.
+            pbar_interface.record_omissions(self.last_results, 'Fermi', {})
+            stale = pjoin(self.dir_path, 'output', self.run_name, 'Fermi_dSph_limits.json')
+            if os.path.isfile(stale):
+                os.remove(stale)
+            return
         if self.mode['indirect'] == 'sigmav':
             self.last_results['Fermi_model_sigmav'] = -1.
             self.last_results['Fermi_limit_mode'] = 'tabulated_channels'
@@ -2973,6 +3022,8 @@ class MADDMRunCmd(cmd.CmdShell):
             selection = (self.maddm_card['fermi_fast_dwarfs']
                          if self.maddm_card['sigmav_method'] == 'inclusive' else 'all')
             kwargs = dict(maj_dirac=self.norm_Majorana_Dirac(), dwarf_selection=selection)
+            if getattr(self, 'Fermi', None) is None:
+                self.Fermi = Fermi_bounds()
             sigmav = self.Fermi.Fermi_sigmav_lim(mdm, x, gammas, **kwargs)
             self.last_results['Fermi_sigmav'] = sigmav # returns Fermi exp UL
             self.last_results['Fermi_status'] = 'ok' if np.isfinite(sigmav) and sigmav > 0 else 'no_gamma_signal'
@@ -3060,7 +3111,8 @@ class MADDMRunCmd(cmd.CmdShell):
             self.last_results['taacsID#'+name] = rate
             self.last_results['err_taacsID#'+name] = error
             self.last_results['lim_taacsID#'+name] = (self.limits.ID_max(mass, '.'.join(process.final_states))
-                                                     if valid_velocity else -1.)
+                if valid_velocity and (self.is_spectral_finalstate(process) or
+                    pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True)) else -1.)
             self.indirect_directories_cross_section_contribution[directory] += rate
 
     def _collect_shm_rates(self, force):
@@ -3216,6 +3268,8 @@ class MADDMRunCmd(cmd.CmdShell):
         if not pbar_interface.card_value(self.maddm_card, 'pbar_limits', True):
             self.last_results['AMS02_pbar_status'] = 'disabled'
             self._pbar_result = {'status': 'disabled'}
+            pbar_interface.write_outputs(pjoin(self.dir_path, 'output', self.run_name),
+                                         self._pbar_result, detailed=False)
             return
         result = dict(status='not_evaluated', velocity=float(velocity))
         try:
@@ -3319,7 +3373,7 @@ class MADDMRunCmd(cmd.CmdShell):
         self.last_results.update(gce_interface.observables(result))
         out=pjoin(self.dir_path,'output',self.run_name)
         detailed = getattr(self, '_output_level', 'all') != 'off'
-        gce_interface.write_outputs(out,result,plot=False,detailed=detailed)
+        gce_interface.write_outputs(out,result,plot=False,detailed=detailed and result.get('status') != 'disabled')
         if detailed and result.get('status')=='ok' and pbar_interface.card_value(self.maddm_card,'gce_plot',True):
             try:
                 gce_interface.write_outputs(out,result,plot=True)
@@ -3385,6 +3439,9 @@ class MADDMRunCmd(cmd.CmdShell):
         logger.info('Conditional limit: diagonal supplied errors, effective solar modulation; see diagnostic JSON for input assumptions.')
 
     def save_pbar_summary(self, out):
+        if self.last_results.get('AMS02_pbar_status') == 'disabled':
+            out.write('\n# AMS-02 antiproton analysis disabled; no bound evaluated\nAMS02_pbar_status = disabled\n')
+            return
         setup = pbar_interface.cr_config.selection(self.maddm_card)
         out.write('\n# AMS-02 antiprotons: %s / %s, 95%% one-sided profile bound\n' % (setup['propagation'],setup['halo']))
         out.write('AMS02_pbar_status = %s\n' % self.last_results.get('AMS02_pbar_status', 'not_evaluated'))
@@ -4285,45 +4342,52 @@ class MADDMRunCmd(cmd.CmdShell):
             logger.info('====== continuum spectrum final states')
             halo_vel = self.maddm_card['vave_indirect_cont']
             logger.info('DM particle halo velocity: %s c ' % halo_vel)
-            logger.info('*** Print <sigma v> [cm^3 s^-1] with Fermi dSph limits')
             sigtot_alldm     = self.last_results['taacsID']
             sigtot_SM_alldm  = self.last_results['tot_SM_xsec']
             sigtot_th        = sigtot_alldm * xsi2
             sigtot_SM_th     = sigtot_SM_alldm * xsi2
 
-            if halo_vel > self.vave_indirect_cont_range[0] and halo_vel < self.vave_indirect_cont_range[1]:
-                light_s = print_sigmav_with_limits(detailled_keys, filter_ = lambda process: not self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]), exp_label = 'Fermi dSph', no_lim = False)
-                if light_s:
-                    logger.info('Using generic Fermi dSph limits for light quarks (u,d,s)')
-
-                if self.last_results.get('Fermi_omitted_sigmav', 0.) > 0 and self.mode['indirect'] != 'sigmav':
-                    used = self.last_results.get('Fermi_model_sigmav', sigtot_SM_alldm)
-                    self.print_ind('DM DM > supported channels', used*xsi2, used,
-                                   self.last_results['Fermi_sigmav'], thermal=dm_scen,
-                                   no_lim=not (self.vave_indirect_cont_range[0] < halo_vel < self.vave_indirect_cont_range[1]))
-                elif self.maddm_card['sigmav_method']!= 'inclusive':     
-                    self.print_ind('DM DM > all',sigtot_th , sigtot_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen)
-                else: 
-                    self.print_ind('DM DM > SM SM', sigtot_SM_th , sigtot_SM_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen)
-                logger.info('')
-            
+            if not pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True):
+                logger.info('Dwarf analysis OFF (dwarf_limits=False); annihilation rates only:')
+                print_sigmav_with_limits(detailled_keys,
+                    filter_=lambda process: not self.is_spectral_finalstate(self.str_processes[process]),
+                    exp_label='', no_lim=True)
+                self.print_ind('DM DM > all', sigtot_th, sigtot_alldm, -1., thermal=dm_scen, no_lim=True)
             else:
-                light_s = print_sigmav_with_limits(detailled_keys, filter_ = lambda process: not self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]), exp_label = 'Fermi dSph', no_lim = True)
-                if light_s:
-                    logger.info('Using generic Fermi dSph limits for light quarks (u,d,s)')
-                
-                if self.last_results.get('Fermi_omitted_sigmav', 0.) > 0 and self.mode['indirect'] != 'sigmav':
-                    used = self.last_results.get('Fermi_model_sigmav', sigtot_SM_alldm)
-                    self.print_ind('DM DM > supported channels', used*xsi2, used,
-                                   self.last_results['Fermi_sigmav'], thermal=dm_scen,
-                                   no_lim=not (self.vave_indirect_cont_range[0] < halo_vel < self.vave_indirect_cont_range[1]))
-                elif self.maddm_card['sigmav_method']!= 'inclusive':     
-                    self.print_ind('DM DM > all',sigtot_th , sigtot_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen, no_lim = True)
-                else: 
-                    self.print_ind('DM DM > SM SM', sigtot_SM_th , sigtot_SM_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen, no_lim = True)
+                logger.info('*** Print <sigma v> [cm^3 s^-1] with Fermi dSph limits')
+                if halo_vel > self.vave_indirect_cont_range[0] and halo_vel < self.vave_indirect_cont_range[1]:
+                    light_s = print_sigmav_with_limits(detailled_keys, filter_ = lambda process: not self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]), exp_label = 'Fermi dSph', no_lim = False)
+                    if light_s:
+                        logger.info('Using generic Fermi dSph limits for light quarks (u,d,s)')
+
+                    if self.last_results.get('Fermi_omitted_sigmav', 0.) > 0 and self.mode['indirect'] != 'sigmav':
+                        used = self.last_results.get('Fermi_model_sigmav', sigtot_SM_alldm)
+                        self.print_ind('DM DM > supported channels', used*xsi2, used,
+                                       self.last_results['Fermi_sigmav'], thermal=dm_scen,
+                                       no_lim=not (self.vave_indirect_cont_range[0] < halo_vel < self.vave_indirect_cont_range[1]))
+                    elif self.maddm_card['sigmav_method']!= 'inclusive':     
+                        self.print_ind('DM DM > all',sigtot_th , sigtot_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen)
+                    else: 
+                        self.print_ind('DM DM > SM SM', sigtot_SM_th , sigtot_SM_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen)
+                    logger.info('')
             
-                logger.info('')
-                logger.warning('Fermi dSph limits cannot be calculated since DM halo velocity not compatible with dSph.')
+                else:
+                    light_s = print_sigmav_with_limits(detailled_keys, filter_ = lambda process: not self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]), exp_label = 'Fermi dSph', no_lim = True)
+                    if light_s:
+                        logger.info('Using generic Fermi dSph limits for light quarks (u,d,s)')
+                
+                    if self.last_results.get('Fermi_omitted_sigmav', 0.) > 0 and self.mode['indirect'] != 'sigmav':
+                        used = self.last_results.get('Fermi_model_sigmav', sigtot_SM_alldm)
+                        self.print_ind('DM DM > supported channels', used*xsi2, used,
+                                       self.last_results['Fermi_sigmav'], thermal=dm_scen,
+                                       no_lim=not (self.vave_indirect_cont_range[0] < halo_vel < self.vave_indirect_cont_range[1]))
+                    elif self.maddm_card['sigmav_method']!= 'inclusive':     
+                        self.print_ind('DM DM > all',sigtot_th , sigtot_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen, no_lim = True)
+                    else: 
+                        self.print_ind('DM DM > SM SM', sigtot_SM_th , sigtot_SM_alldm, self.last_results['Fermi_sigmav'],  thermal= dm_scen, no_lim = True)
+            
+                    logger.info('')
+                    logger.warning('Fermi dSph limits cannot be calculated since DM halo velocity not compatible with dSph.')
    
         if self.mode['indirect']:
             self.print_pbar_results()
@@ -4774,6 +4838,12 @@ class MADDMRunCmd(cmd.CmdShell):
 
         if indirect or spectral:      
 
+            dwarfs_enabled = pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True)
+            if indirect:
+                out.write('Fermi_status = %s\n' % self.last_results.get('Fermi_status', 'not_evaluated'))
+                if self.last_results.get('ID_all_bounds_disabled'):
+                    out.write('# WARNING: '+INDIRECT_BOUNDS_OFF_WARNING+'\n')
+
             sigmav_meth = self.maddm_card['sigmav_method'] # method actually used
             method = self.maddm_card['indirect_flux_source_method']
             
@@ -4781,7 +4851,10 @@ class MADDMRunCmd(cmd.CmdShell):
             out.write('# Indirect Detection                           #\n')
             out.write('################################################\n')
 
-            out.write('# Results in brackets display [prediction, upper limit]\n\n')
+            if dwarfs_enabled or spectral:
+                out.write('# Results in brackets display [prediction, upper limit]\n\n')
+            else:
+                out.write('# Annihilation rates only; dwarf analysis disabled\n\n')
             out.write('# Annihilation cross section computed with the method: ' + sigmav_meth)
 
             def collect_processes(processes, filter_):
@@ -4798,20 +4871,29 @@ class MADDMRunCmd(cmd.CmdShell):
                 for proc in proc_list:
                     #proc = [proc_names for proc_names, proc_pdg in self.processes_names_map.iteritems() if proc == proc_pdg][0] # this allows to convert back from PDG
                     proc_th, proc_ul = self.last_results['taacsID#' + proc] , self.last_results['lim_taacsID#' + proc]
+                    if not dwarfs_enabled and not self.is_spectral_finalstate(self.str_processes[proc]):
+                        fileout.write(form_s(proc)+'= '+form_n(proc_th)+' # cm^3/s; dwarf analysis disabled\n')
+                        continue
                     fileout.write(form_s(proc) + '= '+ form_s('['+ form_n(proc_th)+',' + form_n(proc_ul)+']') + '\n')
 
             detailled_keys = [key for key in self.last_results.keys() if key.startswith('taacsID#')]
 
             cont_procs = collect_processes(detailled_keys, filter_ = lambda process: not self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]))
             if cont_procs:
-                out.write('\n# <sigma v>[cm^3 s^-1] of continuum spectrum final states and Fermi dSph limits (if available, else -1)\n')
+                out.write('\n# <sigma v>[cm^3 s^-1] of continuum spectrum final states'+
+                          (' and Fermi dSph limits (if available, else -1)\n' if dwarfs_enabled else
+                           '; dwarf analysis disabled, no limits evaluated\n'))
                 print_sigmav(cont_procs, out)
             line_procs = collect_processes(detailled_keys, filter_ = lambda process: self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]))
             if line_procs:
                 out.write('\n# <sigma v>[cm^3 s^-1] of line spectrum final states and %s line limits (if available, else -1)]' % ', '.join([name.replace('_', ' ') for name in self.line_experiments.iternames()]) + '\n')
                 print_sigmav(line_procs, out)
 
-            if indirect:
+            if indirect and not dwarfs_enabled:
+                out.write('\n# Dwarf analysis disabled; no dwarf likelihood or bound evaluated\n')
+                out.write('Total_xsec = %.10e # cm^3/s\nTotalSM_xsec = %.10e # cm^3/s\n' %
+                          (self.last_results['taacsID'], self.last_results['tot_SM_xsec']))
+            if indirect and dwarfs_enabled:
                 tot_th , tot_ul , tot_sm = self.last_results['taacsID'] , self.last_results['Fermi_sigmav'] , self.last_results['tot_SM_xsec']
                 pvalue_th     = self.last_results['pvalue_th']
                 likelihood_th = self.last_results['like_th'] 
@@ -4863,7 +4945,10 @@ class MADDMRunCmd(cmd.CmdShell):
             if indirect:
                 self.save_pbar_summary(out)
                 dbar_interface.save_summary(out, getattr(self, '_dbar_result', {}))
-                gce_interface.summary(out,getattr(self,'_gce_result',{}))
+                if getattr(self, '_gce_result', {}).get('status') == 'disabled':
+                    out.write('\n# GCE analysis disabled; no fit evaluated\nGCE_status = disabled\n')
+                else:
+                    gce_interface.summary(out,getattr(self,'_gce_result',{}))
                 earth = getattr(self, '_cr_earth_summary', None)
                 if earth:
                     out.write('\n# CosmiXsPPPC charged fluxes at Earth (IS and TOA)\n')
@@ -6280,6 +6365,8 @@ class MadDMCard(banner_mod.RunCard):
         # velocities for indirect detection
         self.add_param('vave_indirect_cont', 0.00002, include=True, fortran_name='vave_indirect')
         self.add_param('vave_indirect', -1.0, include=False, hidden=True)
+        self.add_param('dwarf_limits', True, include=False,
+                       comment='evaluate Fermi-LAT dwarf channel bounds and combined spectrum likelihood')
         self.add_param('pbar_limits', True, include=True, fortran_name='do_pbar_limits',
                        comment='derive AMS-02 antiproton limits from two-body CosmiXsPPPC fluxes')
         self.add_param('vave_indirect_pbar', .00075, include=True,
