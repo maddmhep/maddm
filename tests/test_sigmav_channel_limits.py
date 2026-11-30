@@ -238,7 +238,7 @@ class LookupTests(unittest.TestCase):
         # below 2 MeV only the published limit
         self.assertGreater(constraints.DMe_max(1e-3, experiment='DAMIC-M'), 0)
         self.assertEqual(constraints.DMe_max(1e-3, experiment='DAMIC-M; RAPIDD (QCDark2)'), -1)
-        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('', 'rescaled'), ('DAMICM', 'DAMICM_rescaled')))
+        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled')))
 
 
 class RunTests(unittest.TestCase):

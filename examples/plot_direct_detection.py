@@ -110,20 +110,21 @@ After running the above commands, the output will look like:
     INFO:
     ****** Direct detection [cm^2]
     INFO: Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit (excluded if R > 1; RAPIDD chiral EFT, p-n interference and two-body currents included)
-    INFO:  LZ 2024 (Xe, SI curve)            model/limit = 0.099    ALLOWED
-    INFO:  PICO-60 (F, SD_p curve)           model/limit = 8e-05    ALLOWED
+    INFO:  LZ 2024 (Xe, SI curve)      model/limit = 0.099    ALLOWED
+    INFO:  PICO-60 (F, SD_p curve)     model/limit = 8e-05    ALLOWED
     INFO:
-    INFO:  Model cross section               All DM      LZ 2024 ul      PICO-60 ul
-    INFO:  SigmaN_SI_p                     6.16e-48        6.22e-47        7.71e-44
-    INFO:  SigmaN_SI_n                     6.14e-48        6.20e-47        7.68e-44
-    INFO:  SigmaN_SD_p                     0.00e+00             n/a             n/a
-    INFO:  SigmaN_SD_n                     0.00e+00             n/a             n/a
+    INFO:  Cross section      All DM      LZ 2024 ul      PICO-60 ul
+    INFO:  SigmaN_SI_p      6.16e-48        6.22e-47        7.71e-44
+    INFO:  SigmaN_SI_n      6.14e-48        6.20e-47        7.68e-44
+    INFO:  SigmaN_SD_p      0.00e+00             n/a             n/a
+    INFO:  SigmaN_SD_n      0.00e+00             n/a             n/a
     INFO: ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling ratios of the model) = sigma / R; n/a: zero cross section; no limit: mass outside the curve or no reference signal. PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).
     INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit. https://github.com/cajohare/NeutrinoFog; C. A. J. O'Hare, Phys. Rev. Lett. 127, 251802 (2021), arXiv:2109.03116
     INFO: Rescaled from rho = 0.3 GeV/cm^3 (published tables) to rhoDM = 0.3 GeV/cm^3.
     INFO: neutrino_fog_SI = 4.3291631542e-48 # cm^2; -1 means unavailable
     INFO: neutrino_fog_SD_p = 1.9474339879e-40 # cm^2; -1 means unavailable
     INFO: neutrino_fog_SD_n = 1.0584409940e-42 # cm^2; -1 means unavailable
+    INFO: R_fog_Xe = 1.48 # signal of the model / signal at the fog on the curve of R_DD_LZ: below the fog if < 1; -1 means unavailable
     INFO: Recoil spectra: dRdE_nucleon.dat in /Users/yourname/yourprocessfolder/DD_NR_spin0/output/run_01
     INFO:
     INFO: Results written in: /Users/yourname/yourprocessfolder/DD_NR_spin0/output/run_01/MadDM_results.txt
@@ -372,14 +373,15 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #     INFO: Local Galactic halo (SHM): rho = 0.3 GeV/cm^3, vMP = 238 km/s, vescape = 544 km/s
 #     INFO:
 #     ****** Direct detection - electron recoil [cm^2]:
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     XENONnT ul       = 1.54e-41
-#     INFO: Sigma_e (rescaled)  All DM = 3.23e-43       ALLOWED     XENONnT ul       = 3.01e-41
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     DAMIC-M ul       = 1.59e-37
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     DAMIC-M; RAPIDD (QCDark2) ul = 2.02e-37
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     DarkSide-50 ul   = 2.73e-39
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     XENON10 ul       = 4.73e-38
-#     INFO: Sigma_e             All DM = 3.23e-43       ALLOWED     XENON1T ul       = 3.04e-40
-#     INFO: XENON10, XENON1T: not the strongest constraints, but the only ones computed from the recoil spectrum of the model (valid for any operator); the other limits are published curves for sigma_e (heavy mediator, F_DM = 1).
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENONnT ul       = 1.54e-41
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENONnT ul (*)   = 3.01e-41
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul       = 1.59e-37
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul (*)   = 2.02e-37
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul   = 2.73e-39
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON10 ul (**)  = 4.73e-38
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON1T ul (**)  = 3.04e-40
+#     INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2)
+#     INFO: (**) = from the recoil spectrum of the model and the S2-only data (90% CL, any operator)
 #     INFO: Recoil spectra: dRdE_electron.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 #     INFO:
 #     INFO: Results written in: /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01/MadDM_results.txt

@@ -9,7 +9,7 @@ Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
 Electron cross sections use --electron-power (defaults to --dd-power).
 The rescaled electron limits (XENONnT, DAMIC-M) are shown as alternatives to the published ones.
-Use --electron-limit-column lim_sigma_e_rescaled to include the rescaled ones in the envelope.
+Use --electron-limit-column lim_sigma_e_XENONnT_rescaled to include the rescaled ones in the envelope.
 Use --mass-column 'mass#9000005' (or --x-column) to choose the axis.
 Use --select 'BLOCK#1=0.1' to fix parameters; repeat for additional selections.
 Repeated x values are split by the other scanned inputs automatically.
@@ -333,7 +333,20 @@ def dd_label(kind, nucleon, suffix=''):
     return experiment+'; '+kind+' '+target
 
 
-# DM-nucleon channels of the plots: (prediction column, legend label, [(limit column, label)], color). With the
+# DM-nucleon ratios of the scans of MadDM (model signal / signal at the limit, excluded if > 1): (column, label, in
+# the envelope). The coupling at the limit is g_ref R^(-1/power); the XLZD projection and the neutrino fog are
+# references only.
+DD_RATIOS = (('R_DD_LZ', 'LZ (2024)', True), ('R_DD_PICO', 'PICO-60 (2019); SD proton', True),
+             ('R_DD_XLZD', 'XLZD (projected)', False), ('R_fog_Xe', 'Xe neutrino fog', False))
+
+
+def dd_ratio_channels(cols):
+    """DD_RATIOS present in the scan; scans without ratios use dd_channels"""
+    return [c for c in DD_RATIOS if c[0] in cols]
+
+
+# Scans written before the ratios R_DD_* (and before the equivalent cross sections): (prediction column, legend
+# label, [(limit column, label)], color). With the
 # equivalent cross sections of MadDM (sigmaN_<SI|SD_n|SD_p>_eq: the cross section of the reference model of each LZ
 # limit with the same expected LZ signal as the model) the LZ and XLZD limits are compared with them, and the PICO-60
 # SD-proton limit with sigmaN_SD_p. Scans written before (no sigmaN_*_eq column) compare sigma_p and sigma_n.
@@ -371,14 +384,24 @@ def fog_predictions(cols):
 
 
 # (published, rescaled) columns of the same DM-electron limit (MadDM ExpConstraints.DME_RESCALED_PAIRS)
-ELECTRON_PAIRS = (('lim_sigma_e', 'lim_sigma_e_rescaled'), ('lim_sigma_e_DAMICM', 'lim_sigma_e_DAMICM_rescaled'))
+ELECTRON_PAIRS = (('lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'),
+                  ('lim_sigma_e_DAMICM', 'lim_sigma_e_DAMICM_rescaled'))
+# DM-electron columns of the scans written before they were named after the experiment
+ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_rescaled',
+                           'lim_sigma_e_Xenon10': 'lim_sigma_e_XENON10', 'lim_sigma_e_Xenon1T': 'lim_sigma_e_XENON1T'}
+
+
+def rename_legacy_columns(cols):
+    """columns with the DM-electron limits under their current names (older scans)"""
+    return {ELECTRON_LEGACY_COLUMNS.get(k, k) if ELECTRON_LEGACY_COLUMNS.get(k) not in cols else k: v
+            for k, v in cols.items()}
 
 
 def electron_label(key):
-    return {'lim_sigma_e': 'XENONnT; published convention',
-            'lim_sigma_e_rescaled': 'XENONnT; RAPIDD atomic responses',
-            'lim_sigma_e_Xenon10': 'XENON10; S2-only',
-            'lim_sigma_e_Xenon1T': 'XENON1T; S2-only',
+    return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
+            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; RAPIDD atomic responses',
+            'lim_sigma_e_XENON10': 'XENON10; S2-only',
+            'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
             'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; RAPIDD (QCDark2)',
             'lim_sigma_e_DS50': 'DarkSide-50; Ar'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
@@ -398,7 +421,9 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
              gce_upper_column=None, no_gce_in_envelope=False, electron_power=None,
              electron_limit_column=None, xlabel=None, show=False, columns=None, stem=None, context=''):
     input_path = Path(input_path)
-    mass_column, x, cols = sort_scan(read_scan(input_path) if columns is None else columns, mass_column)
+    mass_column, x, cols = sort_scan(rename_legacy_columns(read_scan(input_path) if columns is None else columns),
+                                     mass_column)
+    electron_limit_column = ELECTRON_LEGACY_COLUMNS.get(electron_limit_column, electron_limit_column)
     repeated = len(np.unique(x)) != len(x)
     if coupling is not None and coupling_column is not None:
         raise ValueError('Use either --coupling or --coupling-column.')
@@ -429,24 +454,31 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         if is_upper and np.isfinite(y).any():
             upper_keys.append(key)
         return y
-    # coupling at which each prediction reaches its limit: the equivalent cross sections for LZ / XLZD,
-    # sigma_SD_p for PICO-60 (sigma_p, sigma_n for the scans written before the equivalent cross sections)
-    for rate, _, limits, color in dd_channels(cols):
+    # coupling at which each experiment reaches its limit: from the ratios R_DD_* (R = 1 at the limit, R scales as
+    # g^power); older scans: the equivalent cross sections for LZ / XLZD, sigma_SD_p for PICO-60 (sigma_p, sigma_n
+    # for the scans written before the equivalent cross sections)
+    ratios = dd_ratio_channels(cols)
+    for column, label, in_envelope in ratios:
+        key = column[len('R_DD_'):] if column.startswith('R_DD_') else column
+        add(key, column, 1., dd_power, in_envelope)
+        targets[key] = column
+        dd_lines.append((key, label, '#777777', '--' if in_envelope else ':'))
+    for rate, _, limits, color in ([] if ratios else dd_channels(cols)):
         for limit_key, label in limits:
             key = limit_key[len('lim_sigmaN_'):]
             add(key, rate, numeric(cols, limit_key), dd_power, 'XLZD' not in limit_key)
             targets[key] = limit_key
             dd_lines.append((key, label, color, ':' if 'XLZD' in limit_key else '--'))
 
-    for column, rate, label in fog_predictions(cols):
+    for column, rate, label in ([] if ratios else fog_predictions(cols)):
         add(column, rate, numeric(cols, column), dd_power, False)
         targets[column] = column
         dd_lines.append((column, label, '#777777', ':'))
 
-    electron_limits = [key for key in cols if key == 'lim_sigma_e' or key.startswith('lim_sigma_e_')]
+    electron_limits = [key for key in cols if key.startswith('lim_sigma_e_')]
     if electron_limit_column is not None and numeric(cols, electron_limit_column) is None:
         raise ValueError('Missing numeric electron limit column: ' + electron_limit_column)
-    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e', 'lim_sigma_e_rescaled'])
+    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'])
     if electron_limit_column and electron_limit_column not in electron_limits:
         electron_limits.append(electron_limit_column)
     # The published and rescaled curves of XENONnT and DAMIC-M are two conventions for the same experiment: only
@@ -467,8 +499,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
                     if k in envelope_choice:
                         envelope_choice[k] = k == primary_electron
     for index, limit_key in enumerate(electron_limits):
-        suffix = limit_key[len('lim_sigma_e'):].strip('_')
-        key = 'electron' + ('_' + suffix if suffix else '')
+        key = 'electron_' + limit_key[len('lim_sigma_e_'):]
         include = envelope_choice.get(limit_key, True)
         add(key, 'sigma_e', numeric(cols, limit_key), electron_power, include)
         targets[key] = limit_key
@@ -575,7 +606,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         if np.isfinite(curves['relic_target']).any():
             axis_label += '\nFreeze-out target approximate near resonances and thresholds.'
         style_axes(ax,axis_label,r'Coupling ratio $g/g_{\rm ref}$' if normalized else r'Coupling $g$')
-        if any(key.startswith('neutrino_fog_') for key in curves if np.isfinite(curves[key]).any()):
+        if any(key.startswith(('neutrino_fog_', 'R_fog')) for key in curves if np.isfinite(curves[key]).any()):
             fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
         ax.set_title('Coupling constraints from a fixed-shape rescaling'+('\n'+context if context else ''))

@@ -163,6 +163,39 @@ class ReferenceTests(unittest.TestCase):
         out = s['dd_rescaled_results'](None, limits, dict.fromkeys(sig, -1.))
         self.assertEqual(out['R_DD_LZ'], -1.); self.assertEqual(out['DD_LZ_curve_code'], -1)
         self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -1.)
+        # neutrino fog on the curve of R_LZ: sigma_eq / fog; -1 without inputs, curve or fog
+        fog = {'neutrino_fog_SI': 1e-48, 'neutrino_fog_SD_n': -1.}
+        self.assertAlmostEqual(s['dd_fog_ratio'](inputs, 'SI', fog), 20.)
+        self.assertEqual(s['dd_fog_ratio'](inputs, 'SD_n', fog), -1.)
+        self.assertEqual(s['dd_fog_ratio'](None, 'SI', fog), -1.)
+        self.assertEqual(s['dd_fog_ratio'](inputs, '', fog), -1.)
+
+    def test_scan_columns_and_their_notes(self):
+        """DM-nucleon scan columns: R per experiment with the curve code (none for PICO-60), the SI fraction and the
+        fog ratio; the header explains the codes of the columns present"""
+        import ast, tempfile, types
+        from pathlib import Path
+        tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
+        notes = next(n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'SCAN_COLUMN_NOTES')
+        s = self.run_scope('dd_scan_keys', 'dd_experiments', 'write_scan_output',
+                           SCAN_COLUMN_NOTES=ast.literal_eval(notes.value))
+        h = types.SimpleNamespace(xlzd_exposure=lambda: '200ty', save_MadDM_card=lambda **k: None)
+        h.dd_experiments = types.MethodType(s['dd_experiments'], h)
+        keys = s['dd_scan_keys'](h)
+        self.assertEqual(keys, ['R_DD_LZ', 'DD_LZ_curve_code', 'R_DD_PICO', 'R_DD_XLZD', 'DD_XLZD_curve_code',
+                                'DD_LZ_SI_fraction', 'R_fog_Xe'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp)/'scan.txt')
+            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT'] + keys, header=True)
+            text = Path(path).read_text()
+        self.assertIn('# [04] : R_DD_LZ', text)
+        self.assertIn('curve_code: published curve used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p', text)
+        for name in ('DD_LZ_SI_fraction:', 'R_fog_Xe:', 'lim_sigma_e_<experiment>:'):
+            self.assertIn('# ' + name, text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp)/'scan.txt')
+            s['write_scan_output'](h, path, ['run', 'Omegah^2'], header=True)
+            self.assertNotIn('R_DD_', Path(path).read_text())
 
     def test_direct_detection_table_one_verdict_per_experiment(self):
         """one verdict per experiment (XLZD only with xlzd_limits, as a projection) and always the four model
@@ -224,6 +257,15 @@ class ReferenceTests(unittest.TestCase):
         # gaussian and user unchanged
         self.assertAlmostEqual(mn.direct_nucleon_loglike('directSI', 'gaussian', res), -0.5*(8e-47/1e-47)**2)
         self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'user', res), 0.)
+        # DM-electron: R_e = sigma_e / strongest limit (rescaled XENONnT / DAMIC-M, DS50, XENON10, XENON1T)
+        mn.options['half_gauss_width'] = {'directE': 0.5}
+        res_e = {'sigma_e': 1e-38, 'lim_sigma_e_XENONnT': 1e-42, 'lim_sigma_e_XENONnT_rescaled': -1,
+                 'lim_sigma_e_DAMICM_rescaled': 1e-36, 'lim_sigma_e_DS50': 1e-39, 'lim_sigma_e_XENON10': -1}
+        # published XENONnT (1e-42) never enters: R_e = 1e-38/1e-39 = 10
+        self.assertAlmostEqual(mn.direct_electron_loglike('half_gauss', res_e), -0.5*(1/0.5)**2)
+        self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, lim_sigma_e_DS50=1e-37)), 0.)
+        self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, sigma_e=-1)), 0.)
+        self.assertEqual(mn.direct_electron_loglike('user', res_e), 0.)
 
     def test_run_folder_dd_limits_plot(self):
         import json, types

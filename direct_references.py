@@ -114,8 +114,10 @@ def report(values, rhoDM=FOG_RHO):
     """Lines describing the fog at the current point (screen and MadDM_results.txt)."""
     if not any(k in values for k in FOG_KEYS):
         return []
-    lines = ['Neutrino fog (xenon): reference boundary, NOT an exclusion limit. ' + FOG_SOURCE,
-             'Rescaled from rho = %.2g GeV/cm^3 (published tables) to rhoDM = %.4g GeV/cm^3.' % (FOG_RHO, rhoDM)]
+    lines = ['Neutrino fog (xenon): reference boundary, NOT an exclusion limit. ' + FOG_SOURCE]
     lines += ['%s = %.10e # cm^2; -1 means unavailable' % (k, values[k]) for k in FOG_KEYS if k in values]
+    if 'R_fog_Xe' in values:
+        lines.append('R_fog_Xe = %.3g # signal of the model / signal at the fog on the curve of R_DD_LZ: below the '
+                     'fog if < 1; -1 means unavailable' % values['R_fog_Xe'])
     lines += ['WARNING: '+s for s in values.get('DD_reference_warnings', [])]
     return lines

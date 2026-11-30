@@ -71,23 +71,21 @@ kept so users can retain local edits:
 ``plot_sigmav_limits.py`` plots available dwarf and antiproton limits,
 the GCE best fit, theoretical rates and branching fractions, nuclear
 and electron-recoil cross sections and bounds, relic density, freeze-out
-rates, and antideuteron counts. For nuclear recoils it compares the
-equivalent cross sections (``sigmaN_SI_eq``, ``sigmaN_SD_n_eq``,
-``sigmaN_SD_p_eq``) with the LZ limits, the XLZD projection and the
-neutrino fog, and the SD-proton cross section with the PICO-60 limit;
-scan tables written before the equivalent cross sections existed are
-plotted with the proton and neutron cross sections. The verdict of each
-scan point is in the columns ``R_DD_LZ``, ``R_DD_PICO`` (excluded if
-greater than 1). It can locate the
+rates, and antideuteron counts. For nuclear recoils it plots the ratios
+``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XLZD`` and ``R_fog_Xe`` against the
+exclusion threshold :math:`R=1`, and the four cross sections of the
+model; older scan tables are plotted as before (equivalent cross
+sections, or proton and neutron cross sections, against the published
+limits). It can locate the
 lowest chi-square GCE point and integrate the saved source spectra
 for multiplicities. For multiplicities, retain spectra during the
 scan. Missing observables are omitted.
 
 ``plot_coupling_mass.py`` combines available direct-detection,
 indirect-detection and relic-density information on a mass versus
-coupling plot (nuclear recoils: the equivalent cross sections against
-the LZ and XLZD limits and the neutrino fog, the SD-proton cross
-section against PICO-60). For each observable :math:`O\propto g^p`, it projects
+coupling plot (nuclear recoils: the coupling at which each ratio
+``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XLZD``, ``R_fog_Xe`` reaches 1,
+:math:`g_{\rm lim}=g_{\rm scan}R^{-1/p}`). For each observable :math:`O\propto g^p`, it projects
 the limit from the scan point using
 :math:`g_{\rm lim}=g_{\rm scan}[O_{\rm lim}/O_{\rm scan}]^{1/p}`.
 The default direct- and indirect-detection powers are both four and
@@ -120,7 +118,9 @@ the published DAMIC-M limit, its rescaling to the RAPIDD silicon response
 ("DAMIC-M; RAPIDD (QCDark2)") and DarkSide-50.
 The published and rescaled conventions of XENONnT and of DAMIC-M do not
 both enter the coupling envelope: the published ones are used by default,
-the rescaled ones with ``--electron-limit-column lim_sigma_e_rescaled``.
+the rescaled ones with ``--electron-limit-column lim_sigma_e_XENONnT_rescaled``.
+Scans written before the DM-electron limits were named after their experiment
+(``lim_sigma_e``, ``lim_sigma_e_rescaled``, ``lim_sigma_e_Xenon10``, ``lim_sigma_e_Xenon1T``) are still read.
 A relic-only scan without a freeze-out rate uses the approximate inverse
 abundance scaling instead, marked in the coupling metadata.
 

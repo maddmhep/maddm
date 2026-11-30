@@ -36,6 +36,9 @@ RUN = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'MA
 STR = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'StrProcess')
 ENV = dict(halo_model=halo_model, cr_earth=cr_earth, MadGraph5Error=RuntimeError, pbar_interface=adapter, dbar_interface=dbar_interface, gce_interface=gce_interface, os=os, re=re, math=math, pjoin=os.path.join, logger=logging.getLogger('pbar_test'))
 exec(compile(ast.Module(body=[STR], type_ignores=[]), str(SOURCE), 'exec'), ENV)
+# notes written below the header of the scan file (write_scan_output)
+NOTES = next(n for n in TREE.body if isinstance(n, ast.Assign) and n.targets[0].id == 'SCAN_COLUMN_NOTES')
+exec(compile(ast.Module(body=[NOTES], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 
 METHODS = ['is_spectral_finalstate', '_pbar_process_record', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', 'calculate_pbar_limits', 'calculate_dbar_events',
            'print_pbar_results', 'save_pbar_summary', 'save_summary_single',

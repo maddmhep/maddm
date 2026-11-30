@@ -144,20 +144,21 @@ Once you are all set, press Enter to launch the process. The results will be dis
     INFO: 
     ****** Direct detection [cm^2]
     INFO: Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit (excluded if R > 1; RAPIDD chiral EFT, p-n interference and two-body currents included)
-    INFO:  LZ 2024 (Xe, SI curve)            model/limit = 7.8e+05  EXCLUDED
-    INFO:  PICO-60 (F, SD_p curve)           model/limit = 6.4e+02  EXCLUDED
+    INFO:  LZ 2024 (Xe, SI curve)      model/limit = 7.8e+05  EXCLUDED
+    INFO:  PICO-60 (F, SD_p curve)     model/limit = 6.4e+02  EXCLUDED
     INFO:
-    INFO:  Model cross section               All DM      LZ 2024 ul      PICO-60 ul
-    INFO:  SigmaN_SI_p                     5.13e-41        6.56e-47        7.96e-44
-    INFO:  SigmaN_SI_n                     5.14e-41        6.58e-47        7.98e-44
-    INFO:  SigmaN_SD_p                     0.00e+00             n/a             n/a
-    INFO:  SigmaN_SD_n                     0.00e+00             n/a             n/a
+    INFO:  Cross section      All DM      LZ 2024 ul      PICO-60 ul
+    INFO:  SigmaN_SI_p      5.13e-41        6.56e-47        7.96e-44
+    INFO:  SigmaN_SI_n      5.14e-41        6.58e-47        7.98e-44
+    INFO:  SigmaN_SD_p      0.00e+00             n/a             n/a
+    INFO:  SigmaN_SD_n      0.00e+00             n/a             n/a
     INFO: ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling ratios of the model) = sigma / R; n/a: zero cross section; no limit: mass outside the curve or no reference signal. PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).
     INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit. https://github.com/cajohare/NeutrinoFog; C. A. J. O'Hare, Phys. Rev. Lett. 127, 251802 (2021), arXiv:2109.03116
     INFO: Rescaled from rho = 0.3 GeV/cm^3 (published tables) to rhoDM = 0.3 GeV/cm^3.
     INFO: neutrino_fog_SI = 4.3291631542e-48 # cm^2; -1 means unavailable
     INFO: neutrino_fog_SD_p = 1.9474339879e-40 # cm^2; -1 means unavailable
     INFO: neutrino_fog_SD_n = 1.0584409940e-42 # cm^2; -1 means unavailable
+    INFO: R_fog_Xe = 1.17e+07 # signal of the model / signal at the fog on the curve of R_DD_LZ: below the fog if < 1; -1 means unavailable
     INFO: Recoil spectra: dRdE_nucleon.dat in /root/DMspin1/output/run_01
     INFO: 
     ****** Indirect detection: 

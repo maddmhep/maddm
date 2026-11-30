@@ -66,8 +66,10 @@ class ScanPlotsTests(unittest.TestCase):
         curves, meta = COUPLING.generate(path, coupling=.2)
         expected = .2*(cols['lim_sigmaN_SD_p']/cols['sigmaN_SD_p'])**.25
         np.testing.assert_allclose(curves['SD_p'], expected)
-        self.assertIn('electron_Xenon10', meta['envelope_inputs'])
-        self.assertNotIn('electron_rescaled', meta['envelope_inputs'])
+        # scans written before the DM-electron limits were named after the experiment
+        self.assertIn('electron_XENON10', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
         self.assertEqual(meta['other_mass_columns'], ['mass#32'])
 
     def test_damicm_published_and_rescaled_are_alternatives(self):
@@ -75,8 +77,8 @@ class ScanPlotsTests(unittest.TestCase):
         --electron-limit-column"""
         cols = self.base()
         cols.update(sigma_e=np.array([1e-38,2e-38,3e-38]),
-                    lim_sigma_e=np.array([-1.,3e-39,5e-39]),
-                    lim_sigma_e_rescaled=np.array([-1.,2e-39,4e-39]),
+                    lim_sigma_e_XENONnT=np.array([-1.,3e-39,5e-39]),
+                    lim_sigma_e_XENONnT_rescaled=np.array([-1.,2e-39,4e-39]),
                     lim_sigma_e_DAMICM=np.array([1e-38,2e-38,3e-38]),
                     lim_sigma_e_DAMICM_rescaled=np.array([1.3e-38,2.6e-38,3.9e-38]),
                     lim_sigma_e_DS50=np.array([-1.,5e-38,6e-38]))
@@ -86,11 +88,14 @@ class ScanPlotsTests(unittest.TestCase):
         self.assertIn('electron_DAMICM', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
         self.assertIn('electron_DS50', meta['envelope_inputs'])
-        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_rescaled')
+        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT_rescaled')
         self.assertIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM', meta['envelope_inputs'])
-        self.assertIn('electron_rescaled', meta['envelope_inputs'])
-        self.assertNotIn('electron', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
+        # the old column name of the option still works
+        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_rescaled')
+        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
         self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
         self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
 
@@ -125,6 +130,29 @@ class ScanPlotsTests(unittest.TestCase):
         np.testing.assert_allclose(curves['neutrino_fog_SI'], .2*(cols['neutrino_fog_SI']/cols['sigmaN_SI_eq'])**.25)
         self.assertNotIn('SI_p', curves)
         self.assertNotIn('SD_p_LZ', curves)
+
+    def test_direct_nucleon_uses_the_ratios(self):
+        """scans with R_DD_*: the ratios against R = 1 and the model cross sections; coupling at the limit
+        g_ref R^(-1/4), XLZD and the neutrino fog outside the envelope"""
+        cols = self.base()
+        n = lambda *v: np.array(v, float)
+        cols.update(sigmaN_SI_p=n(1e-46, 2e-46, 3e-46), sigmaN_SI_n=n(1e-46, 2e-46, 3e-46),
+                    sigmaN_SD_p=n(0., 0., 0.), sigmaN_SD_n=n(0., 0., 0.),
+                    R_DD_LZ=n(16., 1., .5), DD_LZ_curve_code=n(1, 1, 1), R_DD_PICO=n(-1., 1e-3, 1e-3),
+                    R_DD_XLZD=n(1e3, 80., 20.), DD_XLZD_curve_code=n(1, 1, 1), DD_LZ_SI_fraction=n(1., 1., 1.),
+                    R_fog_Xe=n(1e3, 1e2, 10.))
+        manifest = SUMMARY.generate(cols, self.root, 'ratios')
+        self.assertEqual(manifest['plots']['dd_ratios']['columns'],
+                         ['R_DD_LZ', 'R_DD_PICO', 'R_DD_XLZD', 'R_fog_Xe', 'dd_exclusion_threshold'])
+        self.assertIn('sigmaN_SI_p', manifest['plots']['dd_cross_sections']['columns'])
+        self.assertNotIn('dd_comparison', manifest['plots'])
+        path = self.root/'ratios.txt'
+        scan_file(path, cols)
+        curves, meta = COUPLING.generate(path, coupling=.2)
+        np.testing.assert_allclose(curves['LZ'], .2*cols['R_DD_LZ']**-.25)
+        self.assertTrue(np.isnan(curves['PICO'][0]))
+        self.assertEqual(sorted(k for k in meta['envelope_inputs']), ['LZ', 'PICO'])
+        self.assertIn('R_fog_Xe', curves)
 
     def test_relic_only_and_indirect_only(self):
         for kind in ('relic','indirect'):

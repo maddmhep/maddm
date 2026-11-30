@@ -11,6 +11,9 @@ loglikelihood relic        gaussian   # [gaussian, half_gauss, user] half_gauss 
 loglikelihood directSI     half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_p   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_n   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
+# directE (DM-electron): half_gauss from R_e = sigma_e / the strongest limit at the DM mass (XENONnT and DAMIC-M
+# rescaled to the RAPIDD responses, DarkSide-50, XENON10, XENON1T): -0.5 (log10 R_e / width)^2 if R_e > 1
+loglikelihood directE      half_gauss 0.01 # [half_gauss, user] log10(gauss_width) - for half_gauss
 #
 livepts 10000
 #

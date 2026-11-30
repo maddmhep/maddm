@@ -206,7 +206,21 @@ def dd_label(kind, nucleon, suffix=''):
     return experiment+'; '+kind+' '+target
 
 
-# DM-nucleon channels of the plots: (prediction column, legend label, [(limit column, label)], color). With the
+# DM-nucleon ratios of the scans of MadDM (model signal / signal at the limit, excluded if > 1): (column, label)
+DD_RATIOS = (('R_DD_LZ', 'LZ (2024)'), ('R_DD_PICO', 'PICO-60 (2019); SD proton'), ('R_DD_XLZD', 'XLZD (projected)'),
+             ('R_fog_Xe', 'Xe neutrino fog (reference)'))
+# DM-electron columns of the scans written before they were named after the experiment
+ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_rescaled',
+                           'lim_sigma_e_Xenon10': 'lim_sigma_e_XENON10', 'lim_sigma_e_Xenon1T': 'lim_sigma_e_XENON1T'}
+
+
+def rename_legacy_columns(cols):
+    """columns with the DM-electron limits under their current names (older scans)"""
+    return {ELECTRON_LEGACY_COLUMNS.get(k, k) if ELECTRON_LEGACY_COLUMNS.get(k) not in cols else k: v
+            for k, v in cols.items()}
+
+
+# Scans written before the ratios R_DD_*: (prediction column, legend label, [(limit column, label)], color). With the
 # equivalent cross sections of MadDM (sigmaN_<SI|SD_n|SD_p>_eq: the cross section of the reference model of each LZ
 # limit with the same expected LZ signal as the model) the LZ and XLZD limits are compared with them, and the PICO-60
 # SD-proton limit with sigmaN_SD_p. Scans written before (no sigmaN_*_eq column) compare sigma_p and sigma_n.
@@ -244,10 +258,10 @@ def fog_predictions(cols):
 
 
 def electron_label(key):
-    return {'lim_sigma_e': 'XENONnT; published convention',
-            'lim_sigma_e_rescaled': 'XENONnT; RAPIDD atomic responses',
-            'lim_sigma_e_Xenon10': 'XENON10; S2-only',
-            'lim_sigma_e_Xenon1T': 'XENON1T; S2-only',
+    return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
+            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; RAPIDD atomic responses',
+            'lim_sigma_e_XENON10': 'XENON10; S2-only',
+            'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
             'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; RAPIDD (QCDark2)',
             'lim_sigma_e_DS50': 'DarkSide-50; Ar'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
@@ -514,7 +528,7 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
     plt = plot_style(show)
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
-    mass_column, x, cols = sort_scan(columns, mass_column)
+    mass_column, x, cols = sort_scan(rename_legacy_columns(columns), mass_column)
     repeated = len(np.unique(x)) < len(x)
     manifest = {'x_column': mass_column, 'points': len(x), 'repeated_x_scatter': False, 'repeated_x_values': repeated, 'plots': {}, 'skipped': []}
     manifest['incomplete_indirect_columns'] = [key for key in cols
@@ -547,7 +561,7 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
                                 label=r'GCE fixed-mass $\Delta\chi^2=1$')
         style_axes(ax, xlabel, ylabel)
         ax.set_title(title+('\n'+context if context else ''))
-        if kind == 'dd_comparison' and any(key.startswith('neutrino_fog_') for key, *_ in entries):
+        if kind in ('dd_comparison', 'dd_ratios') and any(key.startswith(('neutrino_fog_', 'R_fog')) for key, *_ in entries):
             fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
         ax.legend(frameon=False, fontsize=9, ncol=2 if len(entries) > 5 else 1)
@@ -599,8 +613,21 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
     else:
         manifest['skipped'].append('gce_best_fit')
 
+    # scans with the ratios R_DD_*: the ratios against the exclusion threshold R = 1, and the cross sections of the
+    # model; older scans: the cross sections against the published limits
+    ratios = [(key, label, {'ls': ':' if key in ('R_DD_XLZD', 'R_fog_Xe') else '-'})
+              for key, label in DD_RATIOS if key in cols]
+    if ratios:
+        cols['dd_exclusion_threshold'] = np.ones(len(x))
+        plot('dd_ratios', ratios + [('dd_exclusion_threshold', 'Exclusion threshold (R = 1)',
+                                     {'color': '#181b20', 'ls': '--'})],
+             'Signal of the model / signal at the limit', 'Nuclear recoil: ratios to the limits (excluded if > 1)')
+        plot('dd_cross_sections', [('sigmaN_' + X, label, {}) for X, label in
+                                   (('SI_p', 'SI proton'), ('SI_n', 'SI neutron'), ('SD_p', 'SD proton'),
+                                    ('SD_n', 'SD neutron'))],
+             r'Nucleon cross section [cm$^2$]', 'Nuclear recoil: cross sections of the model')
     dd_curves, dd_predictions = [], []
-    for rate, label, limits, color in dd_channels(cols):
+    for rate, label, limits, color in ([] if ratios else dd_channels(cols)):
         dd_predictions.append((rate, label, {'color':color, 'ls':'-'}))
         for key, limit_label in limits:
             dd_curves.append((key, limit_label, {'color':color, 'ls':':' if 'XLZD' in key else '--'}))
@@ -611,10 +638,12 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
     manifest['direct_reference_sources'] = {
         'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM',
         'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; NOT an exclusion'}
+    if ratios:
+        fog_curves = []
     plot('dd_limits', dd_curves, r'Nucleon cross-section upper limit [cm$^2$]', 'Nuclear recoil: limits and optional projections')
     plot('dd_comparison', dd_predictions+dd_curves+fog_curves, r'Nucleon cross section [cm$^2$]', 'Nuclear recoil: predictions, limits and references')
     electrons = [(key, electron_label(key), {'ls':['--','-.',':'][i%3]})
-                 for i,key in enumerate(k for k in cols if k=='lim_sigma_e' or k.startswith('lim_sigma_e_'))]
+                 for i,key in enumerate(k for k in cols if k.startswith('lim_sigma_e_'))]
     plot('electron_recoil', [('sigma_e', 'Prediction; DM–electron scattering', {'color':'#181b20'})]+electrons,
          r'Electron cross section [cm$^2$]', 'Electron recoil: prediction and experimental limits')
     omega = choose(cols, ['Omegah^2', 'Omegah2', 'omegah2', 'Omega', 'omega'])
