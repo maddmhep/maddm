@@ -158,7 +158,13 @@
 # Line analysis
 # --------------------
 
-# choice of the dark matter density profile
+# Line datasets. Select one LAT analysis because the photon samples overlap.
+# New datasets use the published ROI and halo shape, rescaled to rhoDM.
+   %(fermi_line_dataset)s = fermi_line_dataset ! foster, fermi15, fermi2015, off
+   %(hess_line_dataset)s = hess_line_dataset ! hess2026, hess2018, off
+   %(foster_line_profile)s = foster_line_profile ! nfw, contracted_nfw (gamma = 1.25)
+
+# Halo parameters for legacy datasets and the custom line experiment.
    %(profile)s   = profile ! gnfw, einasto, nfw, isothermal, burkert
 
 # profile common parameters
@@ -170,7 +176,7 @@
 # einasto specific parameters
    %(alpha)s      = alpha
 
-# specify a ROI for Fermi-LAT 2015
+# Fermi-LAT 2015 ROI, used with fermi_line_dataset = fermi2015
 # set default to use the ROI for which your profile is optimized
    %(roi_fermi_2015)s   = roi_fermi_2015 ! default, R3, R16, R41, R90
 

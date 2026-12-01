@@ -1231,7 +1231,7 @@ def _line_regions():
             RegionOfInterest(
                 amplitude=3.,
                 default_profile=PROFILES.NFW(r_s = 20.0, gamma = 1.3, rho_sun = 0.4, r_sun = 8.5),
-                upper_limit_label="(22)(22)_fermi2015R3",
+                upper_limit_label="22.22_fermi2015R3",
                 jfactor_strategy="normal",
                 mask_latitude=5.,
                 mask_longitude=6.,
@@ -1243,7 +1243,7 @@ def _line_regions():
             RegionOfInterest(
                 amplitude=16.,
                 default_profile=PROFILES.Einasto(r_s = 20.0, alpha = 0.17, rho_sun = 0.4, r_sun = 8.5),
-                upper_limit_label="(22)(22)_fermi2015R16",
+                upper_limit_label="22.22_fermi2015R16",
                 jfactor_strategy="normal",
                 mask_latitude=5.,
                 mask_longitude=6.,
@@ -1255,7 +1255,7 @@ def _line_regions():
             RegionOfInterest(
                 amplitude=41.,
                 default_profile=PROFILES.NFW(r_s = 20.0, gamma = 1.0, rho_sun = 0.4, r_sun = 8.5),
-                upper_limit_label="(22)(22)_fermi2015R41",
+                upper_limit_label="22.22_fermi2015R41",
                 jfactor_strategy="normal",
                 mask_latitude=5.,
                 mask_longitude=6.,
@@ -1266,7 +1266,7 @@ def _line_regions():
             RegionOfInterest(
                 amplitude=90.,
                 default_profile=PROFILES.Isothermal(r_s = 5.0, rho_sun = 0.4, r_sun = 8.5),
-                upper_limit_label="(22)(22)_fermi2015R90",
+                upper_limit_label="22.22_fermi2015R90",
                 jfactor_strategy="normal",
                 mask_latitude=5.,
                 mask_longitude=6.,
@@ -1279,7 +1279,7 @@ def _line_regions():
             RegionOfInterest(
                 amplitude=1.,
                 default_profile=PROFILES.Einasto(r_s = 20.0, alpha = 0.17, rho_sun = 0.39, r_sun = 8.5),
-                upper_limit_label="(22)(22)_hess2018R1",
+                upper_limit_label="22.22_hess2018R1",
                 jfactor_strategy="normal",
                 mask_latitude=0.3,
                 mask_longitude=0.,
@@ -1292,7 +1292,12 @@ def _line_regions():
 
 
 class GammaLineExperiment(object):
-    ''' this class holds all the generic functionalities regarding the upper limits on gamma ray line searches '''
+    """Single-line flux constraints and the reference halo for one experiment."""
+
+    peak_quantity = "flux"
+    peak_units = "cm^-2 s^-1"
+    merge_separation = 1.
+    roi_description = None
 
     def __init__(self, name, energy_resolution, detection_range, roi_list, majorana_dirac_factor, check_profile_message = lambda is_optimized, roi: {True: "", False: ""}.get(is_optimized), arxiv_number = None, hidden = False):
         # experiment name
@@ -1328,6 +1333,9 @@ class GammaLineExperiment(object):
         coeff = 2. if is_aa else 1.
         return coeff * sigmav * jfact / (8 * np.pi * mdm * mdm * self.majorana_dirac_factor)
 
+    def peak_strength(self, mdm, sigmav, jfact, is_aa):
+        return self.flux(mdm, sigmav, jfact, is_aa)
+
     def get_roi(self):
         return self.roi_list._rois_amplitude.keys()
 
@@ -1341,6 +1349,12 @@ class GammaLineExperiment(object):
         ul_label = self.roi_list[roi].upper_limit_label
         flux_ul = id_constraints.ID_max(mdm = e_peak, channel = ul_label, sigmav = False)
         return flux_ul
+
+    def get_peak_ul(self, peak, mdm, roi, id_constraints):
+        return self.get_flux_ul(self.peak_limit_energy(peak, mdm), roi, id_constraints)
+
+    def peak_limit_energy(self, peak, mdm):
+        return peak.e_peak
 
     def get_sigmav_ul(self, e_peak, roi, profile, id_constraints, is_aa):
         ''' Returns the upper limit on flux for a given ROI (expressed in degrees).
@@ -1357,6 +1371,113 @@ class GammaLineExperiment(object):
             return sigmav_ul if sigmav_ul > 0 else np.inf
         else:
             return np.inf
+
+class PublishedGammaLineExperiment(GammaLineExperiment):
+    """Limits on a two-photon template in the publication's own ROI and halo."""
+
+    peak_quantity = "sigmav_equivalent"
+    peak_units = "cm^3 s^-1"
+    # Use a single-line recast only when the two response peaks are very close.
+    merge_separation = 0.5
+    warning_separation = 2.
+    gauss_fwhm = 2. * math.sqrt(2. * math.log(2.))
+
+    def __init__(self, dataset, majorana_dirac_factor, rho_sun, foster_profile):
+        sources = {
+            'foster': ('Foster_2023', '2212.07435', 'Fermi_Foster_lines_R30.dat'),
+            'fermi15': ('Fermi-LAT_15yr', '2309.03281', 'Fermi_15yr_lines_R41_NFW.dat'),
+            'hess2026': ('HESS_2026', '2608.07234', 'HESS_2026_lines_IGS_Einasto.dat'),
+        }
+        name, arxiv, filename = sources[dataset]
+        table = np.loadtxt(pjoin(MDMDIR, 'ExpData', filename), ndmin=2)
+        expected_columns = {'hess2026': 2, 'fermi15': 3, 'foster': 4}[dataset]
+        if (table.shape[0] < 2 or table.shape[1] != expected_columns or
+                not np.all(np.isfinite(table)) or np.any(table <= 0.) or
+                np.any(np.diff(table[:, 0]) <= 0.)):
+            raise ValueError('Invalid gamma-line table: %s' % filename)
+        self.energies = table[:, 0]
+        self.rho_sun = rho_sun
+        self.dataset = dataset
+        inner_radius = 0.
+
+        if dataset == 'hess2026':
+            self.rho_reference = 0.39
+            profile = PROFILES.Einasto(r_s=20., alpha=0.17, rho_sun=self.rho_reference, r_sun=8.178)
+            radius = 3.
+            inner_radius = 0.5
+            self.roi_description = ('IGS: 25 masked ON/OFF annuli from 0.5 to 3 deg in 0.1 deg steps. '
+                                    'Einasto, alpha=0.17, r_s=20 kpc, r_sun=8.178 kpc.')
+            # The supplement quotes sigma/E, whereas MadDM peaks use FWHM/E.
+            self.fwhm_fraction = np.full_like(self.energies, 0.10 * self.gauss_fwhm)
+            limit = table[:, 1]
+        else:
+            contracted = dataset == 'foster' and foster_profile == 'contracted_nfw'
+            gamma = 1.25 if contracted else 1.
+            self.rho_reference = 0.4
+            profile = PROFILES.NFW(r_s=20., gamma=gamma, rho_sun=self.rho_reference, r_sun=8.5)
+            if dataset == 'foster':
+                radius = 30.
+                self.roi_description = ('R30: 30 one-degree annuli with the published profile-dependent '
+                                        'Galactic-plane mask. NFW, gamma=%.2f, r_s=20 kpc, r_sun=8.5 kpc.' % gamma)
+                self.fwhm_fraction = table[:, 3]
+            else:
+                radius = 41.
+                self.roi_description = ('ROI41: inner 41 deg, excluding |b| < 5 deg at |l| > 6 deg '
+                                        'and using 4FGL-DR2 source masks. NFW, r_s=20 kpc, r_sun=8.5 kpc.')
+                self.fwhm_fraction = table[:, 2]
+            limit = table[:, 2 if contracted else 1]
+
+        self.log_energies = np.log(self.energies)
+        self.log_limits = np.log(limit)
+        self.roi = radius
+        roi_list = RegionOfInterestList([
+            RegionOfInterest(radius, profile, name, mask_inner_amplitude=inner_radius),
+        ])
+        super(PublishedGammaLineExperiment, self).__init__(
+            name, self.fractional_resolution, (self.energies[0], self.energies[-1]),
+            roi_list, majorana_dirac_factor, arxiv_number=arxiv)
+
+    def fractional_resolution(self, energy):
+        return np.interp(np.log(energy), self.log_energies, self.fwhm_fraction)
+
+    def get_J(self, roi, profile):
+        # The published cross section already accounts for the masked spatial fit.
+        return None
+
+    def check_profile(self, roi, profile):
+        return True, ""
+
+    def peak_strength(self, mdm, sigmav, jfact, is_aa):
+        # Peak.flux is the integrated peak weight. Here it is the cross section
+        # of a two-photon line at mdm with the same photon yield.
+        return (1. if is_aa else 0.5) * sigmav / self.majorana_dirac_factor
+
+    def reference_limit(self, energy):
+        if not self.energies[0] <= energy <= self.energies[-1]:
+            return -1.
+        limit = np.exp(np.interp(np.log(energy), self.log_energies, self.log_limits))
+        return limit * (self.rho_reference / self.rho_sun)**2
+
+    def peak_limit_energy(self, peak, mdm):
+        # H.E.S.S. IGS publishes the unresolved gamma-gamma + gamma-Z
+        # convention at m_chi. A pure gamma-Z line still uses its true energy.
+        if self.dataset == 'hess2026':
+            channels = {frozenset(channel.split('.')) for channel in peak.label.split('+')}
+            if channels == {frozenset(('22',)), frozenset(('22', '23'))}:
+                return mdm
+        return peak.e_peak
+
+    def get_peak_ul(self, peak, mdm, roi, id_constraints):
+        energy = self.peak_limit_energy(peak, mdm)
+        limit = self.reference_limit(energy)
+        return limit * (mdm / energy)**2 if limit > 0. else -1.
+
+    def get_sigmav_ul(self, e_peak, roi, profile, id_constraints, is_aa):
+        limit = self.reference_limit(e_peak)
+        if limit <= 0.:
+            return np.inf
+        return limit * (1. if is_aa else 2.) * self.majorana_dirac_factor
+
 
 class GammaLineExperimentsList(object):
     ''' Handle the GammaLineExperiments lists: automatically excludes the hidden experiments when iterating.
@@ -1646,11 +1767,10 @@ class GammaLineSpectrum(object):
                 raise Exception("Only 2-body final states at the moment, sorry, not '%s'" % self.pdg_particle_map.format_particles(fs))
             else:
                 raise Exception("Can analyze only 2-body and 3-body final states, not '%s'" % self.pdg_particle_map.format_particles(fs))
-            # check if the line is in the detection range of the experiment
             if e_peak_fs <= 0.:
                 continue # exclude negative energy peaks, meaning of a forbidden process
             fwhm_fs  = self.line_exp.energy_resolution(e_peak_fs) * e_peak_fs
-            flux     = self.line_exp.flux(mdm, sigmav, jfact, is_aa = fs == '22.22')
+            flux     = self.line_exp.peak_strength(mdm, sigmav, jfact, is_aa = fs == '22.22')
             shape_fs = self.gaussian_spectra(e_peak = e_peak_fs, full_width_half_max = fwhm_fs, flux = flux)
             self.append(GammaLineSpectrum.Peak(
                 label               = fs,
@@ -1671,7 +1791,8 @@ class GammaLineSpectrum(object):
                 # this is a tuple: for each couple the first term is a tuple containing the peaks to sum, the second is a boolean to indicate if they can be merged and the third is a quantity to be used to decide among more couples which one should be merged first.
                 # comparisons["%s--%s" % (peak_1.label, peak_2.label)] = ((peak_1, peak_2), diff_energies < peak_1.fwhm and diff_energies < peak_2.fwhm, np.amin([diff_energies - peak_1.fwhm, diff_energies - peak_2.fwhm]))# check with difference, but probably it's better to have the ratio
                 discriminant = diff_energies / np.amin([peak_1.fwhm, peak_2.fwhm])
-                comparisons["%s--%s" % (peak_1.label, peak_2.label)] = ((peak_1, peak_2), discriminant < 1, discriminant)
+                comparisons["%s--%s" % (peak_1.label, peak_2.label)] = (
+                    (peak_1, peak_2), discriminant < self.line_exp.merge_separation, discriminant)
         # check if the couples which can be merged haven't got any common final state: in case, take the case for which the third term of the tuple is minimum.
         lines_to_merge = {} # dict containing a label of the peaks to be merged 'label_1--label_2' a tuple with the actual peaks
         # order the dictionary according to the differences between the signals peaks and each FWHM:
@@ -1727,8 +1848,8 @@ class GammaLineSpectrum(object):
         get_height = lambda a_peak: a_peak.flux/a_peak.flux_UL
         height_peaks = np.array(list(map(get_height, neighbourhood)))
         # height_peaks elements are of the order of 1e-10 -- 1e-30, so they can be considered zero if less than 1e-200 let's say
-        if any(height_peaks < 1e-200): # happens if one peak has flux_UL == __infty__ (it is out of range), in this case can't do comparison, so assume they are too close
-            logger.warning("One peak has upper limit equal to __infty__, I can't compare its height with others, I assume they can't be neglected.")
+        if any(height_peaks < 1e-200): # An unavailable limit precludes a comparison of the normalized peaks.
+            logger.warning("A neighboring line has no usable limit or negligible normalized strength. Treating the peaks as overlapping.")
             return True # because that means peaks are too close to each other, but none of them is clearly higher
         this_peak_height = peak.flux/peak.flux_UL
         # what we do is to compare the ratios between the flux and the upper limit on the flux
@@ -2662,12 +2783,16 @@ class MADDMRunCmd(cmd.CmdShell):
                 # observables for each experiment
                 for line_exp in self.line_experiments:
                     str_part = "line_%s_" % line_exp.get_name()
+                    quantity = line_exp.peak_quantity
                     order.append(str_part + "Jfactor")
                     order.append(str_part + "roi")
-                    for i in range(len([k for k in detailled_keys if self.is_spectral_finalstate(self.str_processes[key.replace("taacsID#", "")])])):
+                    count = sum(self.is_spectral_finalstate(self.str_processes[key.replace("taacsID#", "")])
+                                for key in detailled_keys)
+                    for i in range(count):
                         order.append(str_part + "peak_%d"        % (i+1))
-                        order.append(str_part + "flux_%d"        % (i+1))
-                        order.append(str_part + "flux_UL_%d"     % (i+1))
+                        order.append(str_part + quantity + "_%d"    % (i+1))
+                        order.append(str_part + quantity + "_UL_%d" % (i+1))
+                        order.append(str_part + "limit_energy_%d" % (i+1))
                         if str_part + "like_%d" % (i+1) in list(self.last_results.keys()):
                             order.append(str_part + "like_%d"        % (i+1))
                             order.append(str_part + "pvalue_%d"      % (i+1))
@@ -2773,6 +2898,12 @@ class MADDMRunCmd(cmd.CmdShell):
         if not os.path.exists(pjoin(self.dir_path, 'multinest_chains')):
             os.mkdir(pjoin(self.dir_path, 'multinest_chains'))
 
+        if self.mode['spectral'] and not any(
+                experiment.get_name() == 'Fermi-LAT_2015' and roi in (3., 16.)
+                for experiment, roi in zip(self.line_experiments, self.line_experiments.iterrois())):
+            logger.warning('No spectral likelihood for this line dataset/ROI. '
+                           'For the legacy MultiNest likelihood select fermi_line_dataset fermi2015 '
+                           'with ROI R3 or R16. The published upper limits are still reported.')
         mnest = Multinest(self)
         mnest.load_parameters(pjoin(self.dir_path, 'Cards', 'multinest_card.dat'))
 
@@ -3570,9 +3701,17 @@ class MADDMRunCmd(cmd.CmdShell):
 
         ### Fill list with GammaLineExperiment
         if not self.in_scan_mode:
-            #self.line_experiments = GammaLineExperimentsList()
+            self.line_experiments = GammaLineExperimentsList()
             r_sun = self.maddm_card['r_sun']
             rho_sun = pbar_interface.cr_config.local_density(self.maddm_card)
+            fermi_dataset = self.maddm_card['fermi_line_dataset']
+            hess_dataset = self.maddm_card['hess_line_dataset']
+            factor = self.norm_Majorana_Dirac() / 4.
+            for dataset in (fermi_dataset, hess_dataset):
+                if dataset in ('foster', 'fermi15', 'hess2026'):
+                    experiment = PublishedGammaLineExperiment(
+                        dataset, factor, rho_sun, self.maddm_card['foster_line_profile'])
+                    self.line_experiments.append(experiment, experiment.roi)
             ### Fermi-LAT 2015
             log_masses = [-0.939, -0.818, -0.69, -0.562, -0.438, -0.313, -0.188, -0.0638, 0.0608, 0.188, 0.313, 0.438, 0.562, 0.687, 0.812, 0.936, 1.06, 1.19, 1.31, 1.44, 1.56, 1.69, 1.81, 1.94, 2.06, 2.19, 2.31, 2.44, 2.56, 2.69]
             e_resolution = [0.14, 0.122, 0.109, 0.0929, 0.0852, 0.0748, 0.0686, 0.0629, 0.059, 0.0581, 0.0543, 0.0505, 0.0457, 0.0424, 0.04, 0.0381, 0.0371, 0.0352, 0.0343, 0.0333, 0.0324, 0.0319, 0.0319, 0.0324, 0.0324, 0.0329, 0.0338, 0.0348, 0.0348, 0.0343]
@@ -3598,7 +3737,8 @@ class MADDMRunCmd(cmd.CmdShell):
                     majorana_dirac_factor = self.norm_Majorana_Dirac() / 4., # divide by 4, because that methods return 4 if Majorana, 8 if Dirac
                     check_profile_message = lambda is_optimized, roi: {True: "", False: "ROI %d is not optimized for this profile!" % roi}.get(is_optimized),
                     arxiv_number          = "1506.00013",
-                    hidden                = (self.maddm_card['toggle_fermi_2015'] == 'off')
+                    hidden                = (fermi_dataset != 'fermi2015' or
+                                             self.maddm_card['toggle_fermi_2015'] == 'off')
                 ),
                 roi_to_analyse = roi_fermi_2015
             )
@@ -3612,7 +3752,8 @@ class MADDMRunCmd(cmd.CmdShell):
                     majorana_dirac_factor = self.norm_Majorana_Dirac() / 4., # divide by 4, because that methods return 4 if Majorana, 8 if Dirac
                     check_profile_message = lambda is_optimized, roi: {True: "", False: "The chosen profile is not the default for this ROI"}.get(is_optimized),
                     arxiv_number          = "1805.05741",
-                    hidden                = (self.maddm_card['toggle_hess_2018'] == 'off')
+                    hidden                = (hess_dataset != 'hess2018' or
+                                             self.maddm_card['toggle_hess_2018'] == 'off')
                 ),
                 roi_to_analyse = 1.
             )
@@ -3634,7 +3775,7 @@ class MADDMRunCmd(cmd.CmdShell):
                         RegionOfInterest(
                             amplitude=template_roi,
                             default_profile=template_profile,
-                            upper_limit_label="(22)(22)_template",
+                            upper_limit_label="22.22_template",
                             jfactor_strategy=self.maddm_card["template_line_experiment_jfactor_strategy"],
                             mask_latitude = self.maddm_card["template_line_experiment_mask_latitude"], # deg
                             mask_longitude = self.maddm_card["template_line_experiment_mask_longitude"], # deg
@@ -3686,11 +3827,14 @@ class MADDMRunCmd(cmd.CmdShell):
         sigmav_ul = {k: collections.OrderedDict([(name, np.inf) for name in self.line_experiments.iternames()]) for k in self.last_results.keys() if "lim_taacsID#" in k and self.is_spectral_finalstate(self.str_processes[k.replace("lim_taacsID#","")])} # if there is at least one '22' then we treat it as a spectral final state
         # compute the main results
         for line_exp, line_exp_roi in zip(self.line_experiments, self.line_experiments.iterrois()):
+            published = isinstance(line_exp, PublishedGammaLineExperiment)
+            quantity = line_exp.peak_quantity
             gamma_line_spectrum = GammaLineSpectrum(
                 line_exp = line_exp, 
                 pdg_particle_map = self.pdg_particle_map, 
                 param_card = self.param_card, 
-                n_fwhm_separation = self.maddm_card['n_fwhm_separation'], 
+                n_fwhm_separation = (line_exp.warning_separation if published
+                                     else self.maddm_card['n_fwhm_separation']),
                 peak_height_factor = self.maddm_card['peak_height_factor']
             )
             self.last_results["line_%s_roi" % line_exp.get_name()] = line_exp_roi
@@ -3705,36 +3849,47 @@ class MADDMRunCmd(cmd.CmdShell):
                 self.last_results[str_part + "peak_%d"        % (i+1)] = -1
                 self.last_results[str_part + "peak_%d_states" % (i+1)] = '/'
                 self.last_results[str_part + "peak_%d_error"  % (i+1)] = -1 # -1 means not measured
-                self.last_results[str_part + "flux_%d"        % (i+1)] = -1
-                self.last_results[str_part + "flux_UL_%d"     % (i+1)] = -1
+                self.last_results[str_part + quantity + "_%d"    % (i+1)] = -1
+                self.last_results[str_part + quantity + "_UL_%d" % (i+1)] = -1
+                if published:
+                    self.last_results[str_part + "limit_energy_%d" % (i+1)] = -1
                 # consider likelihood only when it is present
                 if exp_likelihood:
                     self.last_results[str_part + "like_%d"        % (i+1)] = -1
                     self.last_results[str_part + "pvalue_%d"      % (i+1)] = -1
             # fill last_results dict with the new values
-            self.last_results[str_part + "Jfactor"    ] = line_exp.get_J(roi = line_exp_roi, profile = density_profile)
-            self.last_results[str_part + "roi_warning"] = line_exp.check_profile(roi = line_exp_roi, profile = density_profile)[1]          
-            gamma_line_spectrum.find_lines(mdm, sigmavs, self.last_results[str_part + "Jfactor"])
-            original_gamma_spectrum = deepcopy(gamma_line_spectrum)
+            jfactor = line_exp.get_J(roi=line_exp_roi, profile=density_profile)
+            if jfactor is not None:
+                self.last_results[str_part + "Jfactor"] = jfactor
+            self.last_results[str_part + "roi_warning"] = line_exp.check_profile(
+                roi=line_exp_roi, profile=density_profile)[1]
+            gamma_line_spectrum.find_lines(mdm, sigmavs, jfactor)
+            original_gamma_spectrum = list(gamma_line_spectrum)
+            if published:
+                # A zero-rate channel still has a single-channel limit, but
+                # does not affect the positions or widths of the model's peaks.
+                gamma_line_spectrum.spectrum = [peak for peak in gamma_line_spectrum if peak.flux > 0.]
             gamma_line_spectrum.merge_lines()
             gamma_line_spectrum.sort()
             # the following dicts are for the testing errors
             for i, peak in enumerate(gamma_line_spectrum):
                 self.last_results[str_part + "peak_%d"        % (i+1)] = peak.e_peak
                 self.last_results[str_part + "peak_%d_states" % (i+1)] = self.pdg_particle_map.format_particles(peak.label).replace(".", "")
-                # flux upper limits
-                peak.flux_UL = line_exp.get_flux_ul(e_peak = peak.e_peak, roi = line_exp_roi, id_constraints = self.limits)
-                self.last_results[str_part + "flux_%d"    % (i+1)] = peak.flux
-                self.last_results[str_part + "flux_UL_%d" % (i+1)] = peak.flux_UL
+                peak.flux_UL = line_exp.get_peak_ul(peak, mdm, line_exp_roi, self.limits)
+                self.last_results[str_part + quantity + "_%d"    % (i+1)] = peak.flux
+                self.last_results[str_part + quantity + "_UL_%d" % (i+1)] = peak.flux_UL
+                if published:
+                    self.last_results[str_part + "limit_energy_%d" % (i+1)] = line_exp.peak_limit_energy(peak, mdm)
             # first: merging algorithm
             # second: check for errors after having computed the flux upper limits
             # third: if there are errors, then set flux and flux_UL to -1
             gamma_line_spectrum.test_for_errors()
             for i, peak in enumerate(gamma_line_spectrum):
                 self.last_results[str_part + "peak_%d_error"  % (i+1)] = peak.get_error_num()
-                # if peak.error:
-                #     self.last_results[str_part + "flux_%d"    % (i+1)] = -1
-                #     self.last_results[str_part + "flux_UL_%d" % (i+1)] = -1
+                if published and peak.error:
+                    # Keep the peak and its diagnostic. A single-line bound is
+                    # ambiguous for this shape or this pair of neighboring lines.
+                    self.last_results[str_part + quantity + "_UL_%d" % (i+1)] = -1
                 if exp_likelihood: # compute likelihoods only if there are no errors and if exists
                     try:
                         self.last_results[str_part + "like_%d"   % (i+1)] = exp_likelihood.loglike(peak, line_exp_roi, density_profile)
@@ -3751,6 +3906,10 @@ class MADDMRunCmd(cmd.CmdShell):
         # get the <sigma v> ul: drop the -1 and get the minimum, in case everything is -1 then the list is empty, so return -1
         logger.debug(sigmav_ul)
         for k, v in sigmav_ul.items():
+            if not v:
+                self.last_results[k] = -1
+                self.last_results[k + '_experiment'] = ''
+                continue
             limits = np.array(list(v.values()))
             index_of_min = np.argmin(limits)
             strongest_limit = limits[index_of_min]
@@ -4624,7 +4783,7 @@ class MADDMRunCmd(cmd.CmdShell):
             halo_vel = self.maddm_card['vave_indirect_line']
             if self._mw_shm_rule is None:
                 logger.info('DM particle halo velocity: %s c', halo_vel)
-            logger.info('*** Print <sigma v> [cm^3 s^-1] with %s line limits' % ', '.join([name.replace('_', ' ') for name in self.line_experiments.iternames()]))
+            logger.info('*** Print <sigma v> [cm^3 s^-1] with %s single-channel line limits' % ', '.join([name.replace('_', ' ') for name in self.line_experiments.iternames()]))
 
             # if halo_vel > self.vave_indirect_line_range[0] and halo_vel < self.vave_indirect_line_range[1]:
             print_sigmav_with_limits(detailled_keys, filter_ = lambda process: self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]), exp_label = 'Line GC', no_lim = False)
@@ -4879,9 +5038,10 @@ class MADDMRunCmd(cmd.CmdShell):
                 return "NO LIMIT", bcolors.GRAY
             elif n1 > n2 and n2 > 0:
                 return "EXCLUDED", bcolors.FAIL
-            elif n2 > n1:
+            else:
                 return "ALLOWED", bcolors.OKGREEN
-        logger.info("Density profile: %s" % self.last_results["density_profile"])
+        if any(experiment.roi_description is None for experiment in self.line_experiments):
+            logger.info("Halo profile for legacy/custom line limits: %s", self.last_results["density_profile"])
         for line_exp in self.line_experiments:
             str_part = "line_%s_" % line_exp.get_name()
             logger.info("==== %s %s====" % (line_exp.get_name().replace('_', ' '), "="*max([0, 100 - len(line_exp.get_name())])))
@@ -4891,7 +5051,12 @@ class MADDMRunCmd(cmd.CmdShell):
             roi_warning = self.last_results[str_part + "roi_warning"]
             if roi_warning != "":
                 logger.warning(roi_warning)
-            logger.info("J = %.6e GeV^2 cm^-5" % self.last_results[str_part + "Jfactor"])
+            if line_exp.roi_description:
+                logger.info("%s [arXiv:%s]", line_exp.roi_description, line_exp.arxiv_number)
+                logger.info("Local DM density used for this template: %.4g GeV/cm^3", line_exp.rho_sun)
+            else:
+                logger.info("J = %.6e GeV^2 cm^-5" % self.last_results[str_part + "Jfactor"])
+            quantity = line_exp.peak_quantity
             logger.info("detection range: %.4e -- %.4e GeV" % (line_exp.detection_range[0], line_exp.detection_range[1]))
             if len(energy_peaks) == 0:
                 logger.info(bcolors.BOLD + "No peaks found: out of detection range." + bcolors.ENDC)
@@ -4910,15 +5075,16 @@ class MADDMRunCmd(cmd.CmdShell):
                 headers_up_format = r"{" + "0:%ds" % (len_headers - mid_line_len) + r"}{" + "1:^%ds" % (mid_line_len) + r"}"
                 headers_mid_format = r"{" + "0:%ds" % first_col_len + r"}{" + "1:^%ds" % (len_headers - mid_line_len - first_col_len) + r"}{" + "2:-^%ds" % (mid_line_len) + r"}"
                 logger.info("-"*len_headers)
-                logger.info(headers_up_format.format(" ", "Flux [cm^-2 s^-1]"))
+                title = "Flux" if quantity == "flux" else "Equivalent two-photon <sigma v>"
+                logger.info(headers_up_format.format(" ", "%s [%s]" % (title, line_exp.peak_units)))
                 logger.info(headers_mid_format.format(" ", "Energy [GeV]", ""))
                 logger.info(headers_low)
                 logger.info("-"*len_headers)
                 for k, peak in energy_peaks.items():
                     num = int(k.split('_')[-1])
                     error_code = self.last_results[str_part + "peak_%d_error" % num]
-                    flux    = self.last_results[str_part + "flux_%d"    % num]
-                    flux_UL = self.last_results[str_part + "flux_UL_%d" % num]
+                    flux    = self.last_results[str_part + quantity + "_%d" % num]
+                    flux_UL = self.last_results[str_part + quantity + "_UL_%d" % num]
                     allowed_or_excluded, color       = colored_message(flux, flux_UL)
                     allowed_or_excluded_th, color_th = colored_message(flux*xsi2, flux_UL)
                     error_string = "   %s# error: %s%s" % ('\033[33m', error_code, bcolors.ENDC) if error_code != 0 else ''
@@ -5120,7 +5286,7 @@ class MADDMRunCmd(cmd.CmdShell):
                 print_sigmav(cont_procs, out)
             line_procs = collect_processes(detailled_keys, filter_ = lambda process: self.is_spectral_finalstate(self.str_processes[process.replace("taacsID#","")]))
             if line_procs:
-                out.write('\n# <sigma v>[cm^3 s^-1] of line spectrum final states and %s line limits (if available, else -1)]' % ', '.join([name.replace('_', ' ') for name in self.line_experiments.iternames()]) + '\n')
+                out.write('\n# <sigma v>[cm^3 s^-1] of line spectrum final states and %s single-channel line limits (if available, else -1)' % ', '.join([name.replace('_', ' ') for name in self.line_experiments.iternames()]) + '\n')
                 print_sigmav(line_procs, out)
 
             if indirect and not dwarfs_enabled:
@@ -5196,7 +5362,7 @@ class MADDMRunCmd(cmd.CmdShell):
             # line limits
             if spectral:
                 out.write('\n# Gamma-line spectrum and line limits\n')
-                out.write('# peak[GeV], flux[cm^-2 s^-1], J-factor[GeV^2 cm^-5]\n') #, ROI[deg], rho_s[GeV], r_s[kpc]')
+                out.write('# Peak energies in GeV. A limit of -1 indicates an unavailable peak constraint.\n')
                 # out.write('\n' + form_s("Density_profile") + '= %s\n' % self.last_results["density_profile"].get_name())
                 # for k, v in self.last_results["density_profile"].get_parameters_items(): # print astrophysical parameters
                 #     out.write(form_s(k.replace('profile_', '')) + '= ' + form_n(v) + '\n')
@@ -5204,7 +5370,14 @@ class MADDMRunCmd(cmd.CmdShell):
                     str_part = "line_%s_" % line_exp.get_name()
                     out.write('# %s (ArXiv:%s)\n' % (line_exp.get_name().replace('_', ' '), line_exp.arxiv_number))
                     out.write(form_s("ROI") + '= %1.1f\n' % self.last_results[str_part + "roi"])
-                    out.write(form_s("J-factor") + '= ' + form_n(self.last_results[str_part + "Jfactor"]) + '\n')
+                    quantity = line_exp.peak_quantity
+                    if line_exp.roi_description:
+                        out.write('# %s\n' % line_exp.roi_description)
+                        out.write('# Local density %.4g GeV/cm^3. Equivalent two-photon <sigma v> [%s].\n' %
+                                  (line_exp.rho_sun, line_exp.peak_units))
+                    else:
+                        out.write('# Flux [%s], J-factor [GeV^2 cm^-5].\n' % line_exp.peak_units)
+                        out.write(form_s("J-factor") + '= ' + form_n(self.last_results[str_part + "Jfactor"]) + '\n')
                     str_part_peak = str_part + 'peak'
                     energy_peaks = collections.OrderedDict(sorted([(k, v) for k, v in (self.last_results).items() if str_part_peak in k and '_states' not in k and '_error' not in k and v != -1], key = lambda item: item[1])) # key = "line_<exp_name>_peak_<num>", value = energy peak
                     if len(energy_peaks) == 0:
@@ -5223,10 +5396,13 @@ class MADDMRunCmd(cmd.CmdShell):
                         num        = int(k.split('_')[-1])
                         error_code = self.last_results[str_part + "peak_%d_error"  % num]
                         error_str  = "# error: %s" % error_code if error_code != 0 else ''
-                        flux       = self.last_results[str_part + "flux_%d"        % num]
-                        flux_UL    = self.last_results[str_part + "flux_UL_%d"     % num]
+                        flux       = self.last_results[str_part + quantity + "_%d" % num]
+                        flux_UL    = self.last_results[str_part + quantity + "_UL_%d" % num]
                         peaks_string  += form_s("peak_%d(%s)" % (num, self.last_results[k + "_states"])) + '= ' + form_n(peak) + ' \t ' + error_str + '\n'
-                        fluxes_string += form_s("flux_%d" % num) + '= ['+ form_n(flux) + ',' + form_n(flux_UL) + ']\n'
+                        fluxes_string += form_s(quantity + "_%d" % num) + '= [' + form_n(flux) + ',' + form_n(flux_UL) + ']\n'
+                        energy_key = "limit_energy_%d" % num
+                        if str_part + energy_key in self.last_results:
+                            fluxes_string += form_s(energy_key) + '= ' + form_n(self.last_results[str_part + energy_key]) + '\n'
                         try:
                             like       = self.last_results[str_part + "like_%d"        % num]
                             pvalue     = self.last_results[str_part + "pvalue_%d"      % num]
@@ -6659,6 +6835,15 @@ class MadDMCard(banner_mod.RunCard):
                            hidden = True)
         self.add_param('rho_sun', 0.4, comment='dark matter density at the position of the Sun', include = False, \
                            hidden = True)
+        self.add_param('fermi_line_dataset', 'foster',
+                       comment='Galactic-center LAT line dataset: foster, fermi15, fermi2015, off',
+                       include=False, allowed=['foster', 'fermi15', 'fermi2015', 'off'])
+        self.add_param('hess_line_dataset', 'hess2026',
+                       comment='Galactic-center H.E.S.S. line dataset: hess2026, hess2018, off',
+                       include=False, allowed=['hess2026', 'hess2018', 'off'])
+        self.add_param('foster_line_profile', 'nfw',
+                       comment='Foster et al. published halo template: nfw or contracted_nfw (gamma=1.25)',
+                       include=False, allowed=['nfw', 'contracted_nfw'])
         self.add_param('roi_fermi_2015', 'default', comment='ROI relevant for the Fermi-LAT 2015 results, set default to pick the ROI optimized for the chosen profile', include = False, \
                            hidden = False, allowed = ['default', 'r3', 'r16', 'r41', 'r90'])
         self.add_param('n_fwhm_separation', 5., comment='number of FWHM to take as the minimum energy separation between peaks to consider them well separated', include = False, \

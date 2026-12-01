@@ -199,7 +199,13 @@
 # Line analysis
 # --------------------
 
-# choice of the dark matter density profile
+# Line datasets. Select one LAT analysis because the photon samples overlap.
+# New datasets use the published ROI and halo shape, rescaled to rhoDM.
+   %(fermi_line_dataset)s = fermi_line_dataset ! foster, fermi15, fermi2015, off
+   %(hess_line_dataset)s = hess_line_dataset ! hess2026, hess2018, off
+   %(foster_line_profile)s = foster_line_profile ! nfw, contracted_nfw (gamma = 1.25)
+
+# Halo parameters for legacy datasets and the custom line experiment.
    %(profile)s   = profile ! gnfw, einasto, nfw, isothermal, burkert
 
 # profile common parameters
@@ -215,17 +221,17 @@
    %(r_sun)s       = r_sun # kpc
    # Gamma-line density also uses rhoDM
 
-# specify a ROI for Fermi-LAT 2015
+# Fermi-LAT 2015 ROI, used with fermi_line_dataset = fermi2015
 # set default to use the ROI for which your profile is optimized
    %(roi_fermi_2015)s   = roi_fermi_2015 ! default, R3, R16, R41, R90
 
-# number of FWHM to take as the minimum energy separation between peaks to consider them well separated
+# Legacy/template separation criterion in FWHM; new datasets use two FWHM.
    %(n_fwhm_separation)s       = n_fwhm_separation
 
-# minimum ratio between peaks' heights to have one of them significantly higher than the other
+# Minimum ratio of predicted strength / upper limit for ignoring a nearby weaker peak.
    %(peak_height_factor)s      = peak_height_factor
 
-# toggle line experiments on/off
+# Legacy switches for the selected 2015 LAT or 2018 H.E.S.S. dataset
    %(toggle_fermi_2015)s        = toggle_fermi_2015
    %(toggle_hess_2018)s        = toggle_hess_2018
 
