@@ -51,18 +51,20 @@ def table_path(species, card):
 
 
 def secondary_path(card, species='pbar', required=True):
+    """Resolve each species' own secondary table for the selected scheme.
+
+    The antiproton override accepts auto, a scheme name, or a file path;
+    it does not change the propagation scheme of the DM signal or Dbar.
+    """
     if species not in SPECIES: raise ValueError('Unknown propagated species')
     s = selection(card)
-    override = str(value(card, 'pbar_secondary_file', 'auto')) if species == 'pbar' else 'auto'
-    if override.lower() != 'auto':
-        path = Path(override).expanduser().resolve()
-    else:
+    override = str(value(card, 'pbar_secondary_file', 'auto')).strip() if species == 'pbar' else 'auto'
+    if override.lower() == 'auto' or override.upper() in ('QUAINT', 'BIG', 'SLIM'):
+        scheme = s['scheme'] if override.lower() == 'auto' else override.upper()
         directory = ROOT/('ExpData/AMS02_'+species)
-        path = directory/('secondary_'+s['scheme']+'_IS.txt')
-        if species in ('pbar', 'dbar') and s['scheme'] == 'SLIM' and not path.is_file():
-            # The bundled BIG and SLIM secondary inputs were byte-identical.
-            # A separately provided SLIM file takes precedence.
-            path = directory/'secondary_BIG_IS.txt'
+        path = directory/('secondary_'+scheme+'_IS.txt')
+    else:
+        path = Path(override).expanduser().resolve()
     if not path.is_file():
         if required: raise ValueError('Missing secondary spectrum: '+str(path))
         return None
