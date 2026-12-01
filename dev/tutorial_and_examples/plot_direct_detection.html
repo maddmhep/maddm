@@ -806,7 +806,8 @@ or by editing the file directly in the process folder (in this case <code class=
 To change this behavior, set <code class="docutils literal notranslate"><span class="pre">direct_electron_mode</span></code> to <code class="docutils literal notranslate"><span class="pre">always</span></code> in the <code class="docutils literal notranslate"><span class="pre">maddm_card.dat</span></code> file, which you can do by pressing 8 after launching the process.</p>
 <p>Once you are all set, you can run the process by pressing Enter. This module will compute the reference cross section <span class="math notranslate nohighlight">\(\bar\sigma_e\)</span>
 and compare it with the XENONnT limit, both as published and rescaled to the RAPIDD atomic responses, and, in their mass range, with the
-DAMIC-M limit (published and rescaled to the RAPIDD silicon response) and the DarkSide-50 limit; with <code class="docutils literal notranslate"><span class="pre">direct_mode</span> <span class="pre">=</span> <span class="pre">limit_and_rates</span></code>
+DAMIC-M limit (published and rescaled to the RAPIDD silicon response) and the DarkSide-50 limit (published and rescaled; the rescaled
+limits are also taken to the halo of the card, here the default SHM of the collaborations); with <code class="docutils literal notranslate"><span class="pre">direct_mode</span> <span class="pre">=</span> <span class="pre">limit_and_rates</span></code>
 it will also compute the DM-electron recoil rates and compare them with the XENON10 and XENON1T S2-only data.
 Here we also ask for the silicon rates, with <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">direct_electron_targets</span> <span class="pre">xe,</span> <span class="pre">ar,</span> <span class="pre">si</span></code>.</p>
 <p>After running the above commands, the output will look like:</p>
@@ -819,9 +820,10 @@ INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENONnT ul (*)   = 3.01e
 INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul       = 1.59e-37
 INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul (*)   = 2.02e-37
 INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul   = 2.73e-39
+INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul (*) = 2.73e-39
 INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON10 ul (**)  = 4.73e-38
 INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON1T ul (**)  = 3.04e-40
-INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2)
+INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo of the card
 INFO: (**) = from the recoil spectrum of the model and the S2-only data (90% CL, any operator)
 INFO: Recoil spectra: dRdE_electron.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 INFO:
@@ -830,7 +832,8 @@ INFO: Results written in: /Users/yourname/yourprocessfolder/DD_ER_spin0/output/r
 </div>
 <p>where <code class="docutils literal notranslate"><span class="pre">All</span> <span class="pre">DM</span></code> refers to the reference DM-electron cross section in case the DM particle contributes to the entire dark matter density of the universe,
 <code class="docutils literal notranslate"><span class="pre">ALLOWED</span></code> indicates that the model is consistent with the corresponding upper limit, shown in the last column. The published and rescaled
-limits of XENONnT and DAMIC-M are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses of the rates). The XENON10 limit is the cross section
+limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses
+and the halo of the card, as the rates; for DarkSide-50 only the halo differs, so with the default SHM the two coincide). The XENON10 limit is the cross section
 for which the p-value of the most constraining S2 bin falls below 0.1; the p-value itself is written in <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code>.
 The XENON1T limit is defined in the same way from the XENON1T S2-only data (one region of interest per DM mass,
 with the published background); both p-values are written in <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code>.
@@ -953,7 +956,7 @@ and the comparison with the limits (all heavy-mediator) are unreliable; light me
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>MadDM&gt; quit
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.612 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.596 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-tutorial-and-examples-plot-direct-detection-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/ed55d6c604f326f38dd25a849d679b4e/plot_direct_detection.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_direct_detection.ipynb</span></code></a></p>

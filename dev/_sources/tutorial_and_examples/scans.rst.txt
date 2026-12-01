@@ -87,7 +87,8 @@ You will find the results of the scan in ``SCAN_example/output/scan_run_01.txt``
 for each value of the dark matter mass and coupling you scanned, the reference DM-electron cross section ``sigma_e``, the limits
 named after their experiment: XENONnT ``lim_sigma_e_XENONnT`` (published) and ``lim_sigma_e_XENONnT_rescaled`` (rescaled to the
 RAPIDD atomic responses), DAMIC-M ``lim_sigma_e_DAMICM`` and ``lim_sigma_e_DAMICM_rescaled`` (rescaled to the RAPIDD silicon
-response), DarkSide-50 ``lim_sigma_e_DS50`` (-1 outside their mass range), with ``limit_and_rates`` the XENON10 and XENON1T limits
+response), DarkSide-50 ``lim_sigma_e_DS50`` and ``lim_sigma_e_DS50_rescaled`` (-1 outside their mass range; the rescaled limits also
+use the halo of the card), with ``limit_and_rates`` the XENON10 and XENON1T limits
 and p-values ``lim_sigma_e_XENON10``, ``pvalue_Xenon10``, ``lim_sigma_e_XENON1T``, ``pvalue_Xenon1T`` (the only tests computed
 from the recoil spectrum of the model), and the heavy-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact
 approximation holds at that point). For DM-nucleon scattering (``direct_nucleon``) the file contains the cross sections
