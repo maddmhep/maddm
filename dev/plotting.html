@@ -545,7 +545,9 @@ coupling plot (nuclear recoils: the coupling at which each ratio
 the limit from the scan point using
 <span class="math notranslate nohighlight">\(g_{\rm lim}=g_{\rm scan}[O_{\rm lim}/O_{\rm scan}]^{1/p}\)</span>.
 The default direct- and indirect-detection powers are both four and
-can be changed. The relic-density line uses a reference annihilation
+can be changed with <code class="docutils literal notranslate"><span class="pre">--dd-nucleon-power</span></code>, <code class="docutils literal notranslate"><span class="pre">--dd-electron-power</span></code>
+(defaults to the DM-nucleon one), <code class="docutils literal notranslate"><span class="pre">--id-power</span></code> and <code class="docutils literal notranslate"><span class="pre">--relic-power</span></code>
+(defaults to the indirect-detection one). The relic-density line uses a reference annihilation
 rate of <span class="math notranslate nohighlight">\(3\times10^{-26}\,\mathrm{cm^3\,s^{-1}}\)</span> by default.
 The projection assumes smooth power-law scaling at fixed mass. It can
 fail at resonances and thresholds, for significant coannihilation,
