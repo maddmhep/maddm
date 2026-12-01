@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Rescale MadDM bounds to the coupling–mass plane for a one-coupling model.
 
-Example: python plot_coupling_mass.py scan_run_03.txt --coupling 0.1 --dd-power 4 --id-power 4
+Example: python plot_coupling_mass.py scan_run_03.txt --coupling 0.1 --dd-nucleon-power 4 --id-power 4
 Use the actual coupling of the scan as --coupling. Omit it for g/g_ref.
 Standalone script. Requires NumPy and Matplotlib.
 With multiple mass columns, the last one is selected by default and reported.
 Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
-Electron cross sections use --electron-power (defaults to --dd-power).
+Electron cross sections use --dd-electron-power (defaults to --dd-nucleon-power).
 The envelope uses the XENONnT and DAMIC-M limits rescaled to the RAPIDD atomic responses (the published ones where no
 rescaled limit exists, e.g. DAMIC-M below 2 MeV); the published ones are shown as alternatives.
 Use --electron-limit-column lim_sigma_e_XENONnT to put the published ones in the envelope.
@@ -417,9 +417,9 @@ def rescale(reference, prediction, target, power):
 
 
 def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupling_column=None,
-             dd_power=4., id_power=4., relic_power=None, relic_target=3e-26, relic_rate_column='sigmav(xf)',
+             dd_nucleon_power=4., id_power=4., relic_power=None, relic_target=3e-26, relic_rate_column='sigmav(xf)',
              fermi_rate_column=None, pbar_rate_column=None, gce_rate_column=None, runs_dir=None,
-             gce_upper_column=None, no_gce_in_envelope=False, electron_power=None,
+             gce_upper_column=None, no_gce_in_envelope=False, dd_electron_power=None,
              electron_limit_column=None, xlabel=None, show=False, columns=None, stem=None, context=''):
     input_path = Path(input_path)
     mass_column, x, cols = sort_scan(rename_legacy_columns(read_scan(input_path) if columns is None else columns),
@@ -438,8 +438,8 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         raise ValueError('Benchmark couplings must be positive and finite.')
     normalized = coupling is None and coupling_column is None
     relic_power = id_power if relic_power is None else relic_power
-    electron_power = dd_power if electron_power is None else electron_power
-    if any(not np.isfinite(p) or p <= 0 for p in (dd_power, electron_power, id_power, relic_power, relic_target)):
+    dd_electron_power = dd_nucleon_power if dd_electron_power is None else dd_electron_power
+    if any(not np.isfinite(p) or p <= 0 for p in (dd_nucleon_power, dd_electron_power, id_power, relic_power, relic_target)):
         raise ValueError('Powers and thermal target must be positive and finite.')
     runs_dir = Path(runs_dir) if runs_dir is not None else input_path.parent
     root = Path(outdir) if outdir is not None else input_path.parent
@@ -461,18 +461,18 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     ratios = dd_ratio_channels(cols)
     for column, label, in_envelope in ratios:
         key = column[len('R_DD_'):] if column.startswith('R_DD_') else column
-        add(key, column, 1., dd_power, in_envelope)
+        add(key, column, 1., dd_nucleon_power, in_envelope)
         targets[key] = column
         dd_lines.append((key, label, '#777777', '--' if in_envelope else ':'))
     for rate, _, limits, color in ([] if ratios else dd_channels(cols)):
         for limit_key, label in limits:
             key = limit_key[len('lim_sigmaN_'):]
-            add(key, rate, numeric(cols, limit_key), dd_power, 'XLZD' not in limit_key)
+            add(key, rate, numeric(cols, limit_key), dd_nucleon_power, 'XLZD' not in limit_key)
             targets[key] = limit_key
             dd_lines.append((key, label, color, ':' if 'XLZD' in limit_key else '--'))
 
     for column, rate, label in ([] if ratios else fog_predictions(cols)):
-        add(column, rate, numeric(cols, column), dd_power, False)
+        add(column, rate, numeric(cols, column), dd_nucleon_power, False)
         targets[column] = column
         dd_lines.append((column, label, '#777777', ':'))
 
@@ -502,7 +502,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     for index, limit_key in enumerate(electron_limits):
         key = 'electron_' + limit_key[len('lim_sigma_e_'):]
         include = envelope_choice.get(limit_key, True)
-        add(key, 'sigma_e', numeric(cols, limit_key), electron_power, include)
+        add(key, 'sigma_e', numeric(cols, limit_key), dd_electron_power, include)
         targets[key] = limit_key
         dd_lines.append((key, electron_label(limit_key),
                          ['#a12b89', '#cc72b2', '#7353a6', '#2f7f8a', '#b0702a'][index % 5],
@@ -629,7 +629,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
             'mass_column':mass_column,'other_mass_columns':mass_columns, 'input_parameters':input_parameters,
             'plot_created':usable, 'plot_styles':plotted_styles if usable else [],
             'slice':context,'relic_target_method':relic_method, 'repeated_x_scatter':repeated,
-            'powers':{'direct':dd_power,'electron':electron_power,'indirect':id_power,'freezeout':relic_power},
+            'powers':{'direct':dd_nucleon_power,'electron':dd_electron_power,'indirect':id_power,'freezeout':relic_power},
             'rate_columns':references,'limit_columns':targets,
             'electron_limit_column':primary_electron,
             'direct_reference_sources': {'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM', 'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; reference, not exclusion'},
@@ -661,13 +661,16 @@ def main():
     p.add_argument('--outdir',type=Path)
     p.add_argument('--mass-column','--x-column',dest='mass_column')
     p.add_argument('--xlabel', help='Override the mass-axis label')
-    p.add_argument('--electron-power', type=float, help='Electron cross-section scaling exponent (default: --dd-power)')
+    p.add_argument('--dd-electron-power', type=float,
+                   help='DM-electron cross-section scaling exponent (default: --dd-nucleon-power)')
     p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: lim_sigma_e_XENONnT_rescaled, '
                    'the limits rescaled to the RAPIDD atomic responses; lim_sigma_e_XENONnT for the published ones)')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--coupling','--g-ref',type=float,help='Benchmark coupling used to produce the scan')
     group.add_argument('--coupling-column',help='Use a per-mass benchmark coupling column instead')
-    for name in ('dd','id','relic'):
+    p.add_argument('--dd-nucleon-power', type=float, default=4.,
+                   help='DM-nucleon signal scaling exponent, R_DD ~ g^n (default: 4)')
+    for name in ('id','relic'):
         p.add_argument('--'+name+'-power',type=float,default=None if name=='relic' else 4.)
     p.add_argument('--relic-target',type=float,default=3e-26,help='Thermal target [cm^3/s]')
     p.add_argument('--relic-rate-column',default='sigmav(xf)')
