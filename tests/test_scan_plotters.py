@@ -68,34 +68,43 @@ class ScanPlotsTests(unittest.TestCase):
         np.testing.assert_allclose(curves['SD_p'], expected)
         # scans written before the DM-electron limits were named after the experiment
         self.assertIn('electron_XENON10', meta['envelope_inputs'])
-        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
-        self.assertNotIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertEqual(meta['electron_limit_column'], 'lim_sigma_e_XENONnT_rescaled')
         self.assertEqual(meta['other_mass_columns'], ['mass#32'])
 
     def test_damicm_published_and_rescaled_are_alternatives(self):
         """only one convention of each published/rescaled pair (XENONnT, DAMIC-M) enters the envelope, following
-        --electron-limit-column"""
+        --electron-limit-column (default: the rescaled ones)"""
         cols = self.base()
         cols.update(sigma_e=np.array([1e-38,2e-38,3e-38]),
                     lim_sigma_e_XENONnT=np.array([-1.,3e-39,5e-39]),
                     lim_sigma_e_XENONnT_rescaled=np.array([-1.,2e-39,4e-39]),
                     lim_sigma_e_DAMICM=np.array([1e-38,2e-38,3e-38]),
-                    lim_sigma_e_DAMICM_rescaled=np.array([1.3e-38,2.6e-38,3.9e-38]),
+                    lim_sigma_e_DAMICM_rescaled=np.array([-1.,2.6e-38,3.9e-38]),
                     lim_sigma_e_DS50=np.array([-1.,5e-38,6e-38]))
         path = self.root/'damicm.txt'
         scan_file(path, cols)
-        _, meta = COUPLING.generate(path, coupling=.2)
-        self.assertIn('electron_DAMICM', meta['envelope_inputs'])
-        self.assertNotIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
-        self.assertIn('electron_DS50', meta['envelope_inputs'])
-        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT_rescaled')
+        curves, meta = COUPLING.generate(path, coupling=.2)
         self.assertIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM', meta['envelope_inputs'])
+        # no rescaled DAMIC-M limit at the first mass (below 2 MeV in MadDM): the published one is used there only
+        self.assertIn('electron_DAMICM_fallback', meta['envelope_inputs'])
+        np.testing.assert_allclose(curves['electron_DAMICM_fallback'][0], curves['electron_DAMICM'][0])
+        self.assertTrue(np.isnan(curves['electron_DAMICM_fallback'][1:]).all())
+        np.testing.assert_allclose(curves['upper_envelope'][0], curves['electron_DAMICM'][0])
         self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertIn('electron_DS50', meta['envelope_inputs'])
+        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT')
+        self.assertIn('electron_DAMICM', meta['envelope_inputs'])
+        self.assertNotIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_DAMICM_rescaled_fallback', meta['envelope_inputs'])
         # the old column name of the option still works
-        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_rescaled')
-        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e')
+        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
         self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
         self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
 

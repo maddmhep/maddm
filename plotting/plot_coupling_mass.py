@@ -8,8 +8,9 @@ With multiple mass columns, the last one is selected by default and reported.
 Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
 Electron cross sections use --electron-power (defaults to --dd-power).
-The rescaled electron limits (XENONnT, DAMIC-M) are shown as alternatives to the published ones.
-Use --electron-limit-column lim_sigma_e_XENONnT_rescaled to include the rescaled ones in the envelope.
+The envelope uses the XENONnT and DAMIC-M limits rescaled to the RAPIDD atomic responses (the published ones where no
+rescaled limit exists, e.g. DAMIC-M below 2 MeV); the published ones are shown as alternatives.
+Use --electron-limit-column lim_sigma_e_XENONnT to put the published ones in the envelope.
 Use --mass-column 'mass#9000005' (or --x-column) to choose the axis.
 Use --select 'BLOCK#1=0.1' to fix parameters; repeat for additional selections.
 Repeated x values are split by the other scanned inputs automatically.
@@ -478,12 +479,12 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     electron_limits = [key for key in cols if key.startswith('lim_sigma_e_')]
     if electron_limit_column is not None and numeric(cols, electron_limit_column) is None:
         raise ValueError('Missing numeric electron limit column: ' + electron_limit_column)
-    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'])
+    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_XENONnT'])
     if electron_limit_column and electron_limit_column not in electron_limits:
         electron_limits.append(electron_limit_column)
     # The published and rescaled curves of XENONnT and DAMIC-M are two conventions for the same experiment: only
-    # one of each pair enters the exclusion envelope, the rescaled ones if the selected XENONnT column is rescaled
-    # (the published one if the other member of the pair is missing).
+    # one of each pair enters the exclusion envelope: the rescaled ones (default), the published ones if the selected
+    # XENONnT column is the published one (the other member of a pair if one is missing).
     use_rescaled = bool(primary_electron) and primary_electron.endswith('_rescaled')
     envelope_choice = {}
     for published, rescaled in ELECTRON_PAIRS:
@@ -506,6 +507,18 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         dd_lines.append((key, electron_label(limit_key),
                          ['#a12b89', '#cc72b2', '#7353a6', '#2f7f8a', '#b0702a'][index % 5],
                          ':' if limit_key.endswith('_rescaled') else '-.'))
+    # where the selected member of a pair has no limit (e.g. DAMIC-M rescaled below 2 MeV) the other one enters the
+    # envelope at that mass (stored as electron_<experiment>_fallback)
+    for published, rescaled in ELECTRON_PAIRS:
+        chosen = [k for k in (published, rescaled) if envelope_choice.get(k)]
+        if len(chosen) == 1 and all(k in envelope_choice for k in (published, rescaled)):
+            other = rescaled if chosen[0] == published else published
+            key = 'electron_' + other[len('lim_sigma_e_'):] + '_fallback'
+            curves[key] = np.where(np.isfinite(curves['electron_' + chosen[0][len('lim_sigma_e_'):]]), np.nan,
+                                   curves['electron_' + other[len('lim_sigma_e_'):]])
+            references[key], targets[key] = 'sigma_e', other
+            if np.isfinite(curves[key]).any():
+                upper_keys.append(key)
     fermi_rate = fermi_rate_column or choose(cols, ['Fermi_model_sigmav','tot_SM_xsec','tot_Xsec','taacsID'])
     pbar_rate = pbar_rate_column or choose(cols, ['AMS02_pbar_sigmav_model','AMS02_pbar_model_sigmav'])
     gce_rate = gce_rate_column or choose(cols, ['GCE_model_sigmav'])
@@ -649,7 +662,8 @@ def main():
     p.add_argument('--mass-column','--x-column',dest='mass_column')
     p.add_argument('--xlabel', help='Override the mass-axis label')
     p.add_argument('--electron-power', type=float, help='Electron cross-section scaling exponent (default: --dd-power)')
-    p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: published)')
+    p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: lim_sigma_e_XENONnT_rescaled, '
+                   'the limits rescaled to the RAPIDD atomic responses; lim_sigma_e_XENONnT for the published ones)')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--coupling','--g-ref',type=float,help='Benchmark coupling used to produce the scan')
     group.add_argument('--coupling-column',help='Use a per-mass benchmark coupling column instead')
