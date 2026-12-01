@@ -77,10 +77,22 @@ By default, ``mw_shm_npts = 16`` evaluates this integral as a weighted
 sum at 16 relative speeds, with weights that sum to one. The two
 incoming particles have speed :math:`u/2` in their centre-of-mass
 frame. Increase the number of points and check convergence near
-thresholds or narrow resonances. The LMC mixture has smooth--smooth,
-smooth--LMC and LMC--LMC pair weights :math:`[1-f]^2`,
-:math:`2f[1-f]` and :math:`f^2`. The bulk drift contributes to the
-cross pairs but cancels in same-component pairs. The default
+thresholds or narrow resonances. The LMC mixture, with LMC fraction
+:math:`\zeta` (``halo_lmc_fraction``), has SHM--SHM, SHM--LMC and
+LMC--LMC pair weights :math:`[1-\zeta]^2`, :math:`2\zeta[1-\zeta]` and
+:math:`\zeta^2`. The LMC bulk velocity contributes to the mixed pairs
+but cancels in same-component pairs.
+
+``SHM_wLMC`` is a model of the Solar neighbourhood. The annihilation
+average applies the same LMC fraction to the whole Milky Way, while the
+Milky Way signals are dominated by the inner Galaxy, where the LMC
+fraction is expected to be smaller and the escape speed larger. For
+rates that vary smoothly with the relative speed the LMC changes the
+average by :math:`\mathcal O(\zeta)` (about 2% for a pure
+:math:`p`-wave rate with the defaults); for rates set by the high-speed
+tail, such as kinematically forbidden channels or resonances, use it only
+as a sensitivity check. MadDM prints a warning when ``SHM_wLMC`` with a
+nonzero fraction enters the annihilation average. The default
 ``mw_velocity_model = halo`` enables distribution averaging for all
 the profiles above; ``fixed`` is the legacy single-speed option for
 the annihilation (the profile then enters only the recoil rates). Indirect detection computes the velocity integral

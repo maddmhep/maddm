@@ -539,10 +539,21 @@ times their relative speed:</p>
 sum at 16 relative speeds, with weights that sum to one. The two
 incoming particles have speed <span class="math notranslate nohighlight">\(u/2\)</span> in their centre-of-mass
 frame. Increase the number of points and check convergence near
-thresholds or narrow resonances. The LMC mixture has smooth–smooth,
-smooth–LMC and LMC–LMC pair weights <span class="math notranslate nohighlight">\([1-f]^2\)</span>,
-<span class="math notranslate nohighlight">\(2f[1-f]\)</span> and <span class="math notranslate nohighlight">\(f^2\)</span>. The bulk drift contributes to the
-cross pairs but cancels in same-component pairs. The default
+thresholds or narrow resonances. The LMC mixture, with LMC fraction
+<span class="math notranslate nohighlight">\(\zeta\)</span> (<code class="docutils literal notranslate"><span class="pre">halo_lmc_fraction</span></code>), has SHM–SHM, SHM–LMC and
+LMC–LMC pair weights <span class="math notranslate nohighlight">\([1-\zeta]^2\)</span>, <span class="math notranslate nohighlight">\(2\zeta[1-\zeta]\)</span> and
+<span class="math notranslate nohighlight">\(\zeta^2\)</span>. The LMC bulk velocity contributes to the mixed pairs
+but cancels in same-component pairs.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SHM_wLMC</span></code> is a model of the Solar neighbourhood. The annihilation
+average applies the same LMC fraction to the whole Milky Way, while the
+Milky Way signals are dominated by the inner Galaxy, where the LMC
+fraction is expected to be smaller and the escape speed larger. For
+rates that vary smoothly with the relative speed the LMC changes the
+average by <span class="math notranslate nohighlight">\(\mathcal O(\zeta)\)</span> (about 2% for a pure
+<span class="math notranslate nohighlight">\(p\)</span>-wave rate with the defaults); for rates set by the high-speed
+tail, such as kinematically forbidden channels or resonances, use it only
+as a sensitivity check. MadDM prints a warning when <code class="docutils literal notranslate"><span class="pre">SHM_wLMC</span></code> with a
+nonzero fraction enters the annihilation average. The default
 <code class="docutils literal notranslate"><span class="pre">mw_velocity_model</span> <span class="pre">=</span> <span class="pre">halo</span></code> enables distribution averaging for all
 the profiles above; <code class="docutils literal notranslate"><span class="pre">fixed</span></code> is the legacy single-speed option for
 the annihilation (the profile then enters only the recoil rates). Indirect detection computes the velocity integral
