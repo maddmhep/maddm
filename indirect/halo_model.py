@@ -20,6 +20,14 @@ C_KMS = 299792.458
 RULE_FILE = 'mw_shm_quadrature.dat'
 VELOCITY_OUTPUT = 'Halo_velocity.json'
 _PROFILE_DEFAULTS = {name: default for name, default, _ in PROFILE_INPUTS}
+LMC_ANNIHILATION_WARNING = (
+    'halo_velocity_profile = SHM_wLMC: the LMC component (halo_lmc_fraction = %.4g, halo_lmc_vb = %.4g km/s) '
+    'describes the Solar neighbourhood and is applied to the whole Milky Way in the annihilation average. '
+    'The Milky Way signals are dominated by the inner Galaxy, where the LMC fraction is smaller and the '
+    'escape speed larger. Its effect is O(halo_lmc_fraction) for smooth rates; for rates set by the '
+    'high-speed tail (thresholds, resonances) use it only as a sensitivity check. With '
+    'mw_velocity_model = fixed the annihilation uses the legacy single speeds and the profile enters '
+    'only direct detection.')
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,13 @@ def velocity_profile(card):
             raise ValueError('Require positive LMC width and cutoff, vcut/sigb >= 0.05, and vb+vcut < 0.1 c')
         return VelocityProfile(name, primary, RadialLaw(width, cut), fraction, vb, cosb)
     return VelocityProfile(name, primary)
+
+
+def lmc_annihilation_warning(profile):
+    """Warning for a nonzero LMC component in the Milky Way annihilation average, None otherwise."""
+    if profile.stream is None or profile.fraction == 0.:
+        return None
+    return LMC_ANNIHILATION_WARNING % (profile.fraction, profile.bulk_speed)
 
 
 @lru_cache(maxsize=16)

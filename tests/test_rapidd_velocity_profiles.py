@@ -88,6 +88,16 @@ class VelocityProfilesTests(unittest.TestCase):
         rule = halo.galactic_rule(halo.velocity_profile(card))
         self.assertEqual(rule, halo.galactic_rule(halo.velocity_profile(dict(card, halo_lmc_cosb=.3))))
 
+    def test_lmc_annihilation_warning(self):
+        card = {'halo_velocity_profile': 'SHM_wLMC', 'halo_lmc_fraction': .006, 'halo_lmc_vb': 570.}
+        message = halo.lmc_annihilation_warning(halo.velocity_profile(card))
+        self.assertIn('0.006', message)
+        self.assertIn('570', message)
+        self.assertIsNone(halo.lmc_annihilation_warning(halo.velocity_profile(dict(card, halo_lmc_fraction=0.))))
+        for name in ('SHM', 'SHM_beta', 'Lisanti'):
+            with self.subTest(profile=name):
+                self.assertIsNone(halo.lmc_annihilation_warning(halo.velocity_profile({'halo_velocity_profile': name})))
+
     def test_reject_invalid_profiles(self):
         for opts in ({'halo_velocity_profile':'unknown'}, {'halo_velocity_profile':'SHM_numeric'},
                      {'halo_velocity_profile':'SHM_beta','halo_beta':1.2},

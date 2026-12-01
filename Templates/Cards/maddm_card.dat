@@ -66,7 +66,7 @@
    %(halo_velocity_profile)s = halo_velocity_profile # SHM, SHM_beta, SHM_wLMC, Lisanti (direct detection and Galactic annihilation)
    %(halo_beta)s = halo_beta # SHM_beta only: 1 smooths the cutoff, 0 gives hard SHM
    %(halo_lisanti_k)s = halo_lisanti_k # Lisanti only
-   %(halo_lmc_fraction)s = halo_lmc_fraction # SHM_wLMC only; local density fraction
+   %(halo_lmc_fraction)s = halo_lmc_fraction # SHM_wLMC only; local density fraction; the MW annihilation average applies it to the whole Galaxy (local approximation)
    %(halo_lmc_vb)s = halo_lmc_vb # LMC Galactic bulk speed [km/s]
    %(halo_lmc_sigb)s = halo_lmc_sigb # LMC Maxwellian scale [km/s]
    %(halo_lmc_vcut)s = halo_lmc_vcut # LMC rest-frame cutoff [km/s]

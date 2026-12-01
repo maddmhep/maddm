@@ -2123,7 +2123,7 @@ class MADDMRunCmd(cmd.CmdShell):
 
         self.limits = ExpConstraints()
         self._dme_skipped_reported = set()  # (target, reason) of the DM-electron targets skipped, reported once
-        self._dd_mediator_warned = set()  # heavy-mediator warnings already issued (check_dd_mediators)
+        self._dd_mediator_warned = set()  # warnings issued once per session (check_dd_mediators, SHM_wLMC in MW annihilation)
         self.vave_indirect_cont_range = (3e-6, 1.4e-4)
         self.vave_indirect_line_range = (5e-4, 1e-3) # about 180--300 km/s
         self.options = options
@@ -2364,6 +2364,9 @@ class MADDMRunCmd(cmd.CmdShell):
             velocity_profile = halo_model.velocity_profile(self.maddm_card)
             if self.maddm_card['mw_velocity_model'] == 'halo' and (self.mode['indirect'] or self.mode['spectral']):
                 self._mw_shm_rule = halo_model.galactic_rule(velocity_profile, self.maddm_card['mw_shm_npts'])
+                lmc_warning = halo_model.lmc_annihilation_warning(velocity_profile)
+                if lmc_warning:
+                    self._warn_dd_once('mw_lmc_annihilation', lmc_warning)
         except ValueError as error:
             raise InvalidMaddmCard(str(error)) from error
         if self.maddm_card['sigmav_method'] == 'inclusive' and (self.mode['indirect'] or self.mode['spectral']):
