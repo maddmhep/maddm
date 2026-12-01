@@ -570,8 +570,10 @@ published XENONnT limit, its RAPIDD atomic-response rescaling, XENON10, XENON1T,
 the published DAMIC-M limit, its rescaling to the RAPIDD silicon response
 (“DAMIC-M; RAPIDD (QCDark2)”) and DarkSide-50.
 The published and rescaled conventions of XENONnT and of DAMIC-M do not
-both enter the coupling envelope: the published ones are used by default,
-the rescaled ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_XENONnT_rescaled</span></code>.
+both enter the coupling envelope: the rescaled ones are used by default (the
+RAPIDD atomic responses are the ones MadDM computes the model with), the published
+ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_XENONnT</span></code>. At the masses where the
+selected convention has no limit (DAMIC-M rescaled below 2 MeV) the other one is used.
 Scans written before the DM-electron limits were named after their experiment
 (<code class="docutils literal notranslate"><span class="pre">lim_sigma_e</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon10</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon1T</span></code>) are still read.
 A relic-only scan without a freeze-out rate uses the approximate inverse
