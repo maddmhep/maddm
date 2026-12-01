@@ -82,7 +82,8 @@ class ScanPlotsTests(unittest.TestCase):
                     lim_sigma_e_XENONnT_rescaled=np.array([-1.,2e-39,4e-39]),
                     lim_sigma_e_DAMICM=np.array([1e-38,2e-38,3e-38]),
                     lim_sigma_e_DAMICM_rescaled=np.array([-1.,2.6e-38,3.9e-38]),
-                    lim_sigma_e_DS50=np.array([-1.,5e-38,6e-38]))
+                    lim_sigma_e_DS50=np.array([-1.,5e-38,6e-38]),
+                    lim_sigma_e_DS50_rescaled=np.array([-1.,-2.,7e-38]))
         path = self.root/'damicm.txt'
         scan_file(path, cols)
         curves, meta = COUPLING.generate(path, coupling=.2)
@@ -95,7 +96,11 @@ class ScanPlotsTests(unittest.TestCase):
         np.testing.assert_allclose(curves['upper_envelope'][0], curves['electron_DAMICM'][0])
         self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
-        self.assertIn('electron_DS50', meta['envelope_inputs'])
+        # DarkSide-50: the rescaled limit (halo of the card) enters; at the second mass it is -2 (no sensitivity in
+        # the halo of the card): no fallback to the published limit there
+        self.assertIn('electron_DS50_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_DS50', meta['envelope_inputs'])
+        self.assertTrue(np.isnan(curves['electron_DS50_fallback']).all())
         _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT')
         self.assertIn('electron_DAMICM', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM_rescaled', meta['envelope_inputs'])

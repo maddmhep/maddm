@@ -184,7 +184,8 @@ class LookupTests(unittest.TestCase):
         exp_dir = ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'
         tables = {'DAMIC-M': exp_dir/'DAMIC-M'/'DAMIC-M_2025_DMe_heavy_QCDark.dat',
                   'DAMIC-M; RAPIDD (QCDark2)': exp_dir/'DAMIC-M'/'DAMIC-M_2025_DMe_heavy_QCDark_RAPIDD.dat',
-                  'DarkSide-50': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat'}
+                  'DarkSide-50': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat',
+                  'DarkSide-50; RAPIDD': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat'}
         self.assertEqual([name for _, _, name in constraints.DME_LIMITS], list(tables))
         for name, path in tables.items():
             masses, sigmas = np.loadtxt(path, unpack=True, usecols=(0, 1))
@@ -205,7 +206,32 @@ class LookupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             constraints.DMe_max(.1, experiment='SENSEI')
         with self.assertRaises(ValueError):
-            constraints.DMe_max(.1, rescaled=True, experiment='DarkSide-50')
+            constraints.DMe_max(.1, rescaled=True, experiment='DAMIC-M; RAPIDD (QCDark2)')
+        # DarkSide-50 uses the RAPIDD argon responses: rescaled = published for the halo of the collaboration
+        self.assertEqual(constraints.DMe_max(.03, rescaled=True, experiment='DarkSide-50'),
+                         constraints.DMe_max(.03, experiment='DarkSide-50'))
+
+    def test_dm_electron_limits_halo_factor(self):
+        """the rescaled DM-electron limits (and only them) take the halo factors S(SHM)/S(card halo) of
+        set_dme_halo_factors: nan -> -1 (no reference signal), inf -> -2 (no sensitivity)"""
+        constraints = ENV['ExpConstraints']()
+        self.assertEqual(list(constraints.DME_HALO_EXPERIMENTS), ['electron_rescaled', 'electron_damicm_rescaled',
+                                                                  'electron_ds50_rescaled'])
+        m = .03
+        before = {(r, e): constraints.DMe_max(m, rescaled=r, experiment=e)
+                  for r, e in ((False, 'DAMIC-M'), (True, 'DAMIC-M'), (False, 'DarkSide-50'), (True, 'DarkSide-50'))}
+        constraints.set_dme_halo_factors({'electron_damicm_rescaled': 1.5, 'electron_ds50_rescaled': 0.8})
+        self.assertAlmostEqual(constraints.DMe_max(m, rescaled=True, experiment='DAMIC-M')/before[True, 'DAMIC-M'], 1.5)
+        self.assertAlmostEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50')/before[True, 'DarkSide-50'], .8)
+        for e in ('DAMIC-M', 'DarkSide-50'):
+            self.assertEqual(constraints.DMe_max(m, experiment=e), before[False, e])
+        self.assertTrue(constraints.dme_limit_in_range('electron_ds50_rescaled', m))
+        self.assertFalse(constraints.dme_limit_in_range('electron_rescaled', m))   # XENONnT starts at 40 MeV
+        constraints.set_dme_halo_factors({'electron_ds50_rescaled': float('inf'), 'electron_damicm_rescaled': float('nan')})
+        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50'), -2)
+        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DAMIC-M'), -1)
+        constraints.set_dme_halo_factors({})
+        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50'), before[True, 'DarkSide-50'])
 
     def test_electron_targets_match_rapidd(self):
         """DD_ELECTRON_TARGETS (maddm_card direct_electron_targets) = DM-electron targets of the RAPIDD rate files"""
@@ -238,7 +264,8 @@ class LookupTests(unittest.TestCase):
         # below 2 MeV only the published limit
         self.assertGreater(constraints.DMe_max(1e-3, experiment='DAMIC-M'), 0)
         self.assertEqual(constraints.DMe_max(1e-3, experiment='DAMIC-M; RAPIDD (QCDark2)'), -1)
-        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled')))
+        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'),
+                                                                   ('DS50', 'DS50_rescaled')))
 
 
 class RunTests(unittest.TestCase):

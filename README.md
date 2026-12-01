@@ -35,7 +35,8 @@ Direct detection uses [RAPIDD](https://github.com/cheekyparticle/RAPIDD_for_DM) 
   experiment, chiral EFT);
   recoil spectra in xenon, germanium, argon and fluorine (`direct_nucleon_targets`).
 - DM-electron scattering: XENONnT (published and rescaled to the RAPIDD atomic responses), DAMIC-M (published and
-  rescaled to the RAPIDD silicon response) and DarkSide-50 limits; XENON10 and XENON1T S2-only data, weaker but the
+  rescaled to the RAPIDD silicon response) and DarkSide-50 limits, the rescaled ones also taken to the halo of the
+  card (as the DM-nucleon ratios); XENON10 and XENON1T S2-only data, weaker but the
   only tests computed from the recoil spectrum of the model (any operator); recoil spectra in xenon, argon and silicon
   (`direct_electron_targets`; silicon with the QCDark2 RPA dielectric function, also per number of electron-hole pairs).
 - The rates use the heavy-mediator (contact) approximation: MadDM identifies the mediators of the direct detection

@@ -298,13 +298,16 @@ class ReferenceTests(unittest.TestCase):
         # gaussian and user unchanged
         self.assertAlmostEqual(mn.direct_nucleon_loglike('directSI', 'gaussian', res), -0.5*(8e-47/1e-47)**2)
         self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'user', res), 0.)
-        # DM-electron: R_e = sigma_e / strongest limit (rescaled XENONnT / DAMIC-M, DS50, XENON10, XENON1T)
+        # DM-electron: R_e = sigma_e / strongest limit (rescaled XENONnT / DAMIC-M / DS50, XENON10, XENON1T)
         mn.options['half_gauss_width'] = {'directE': 0.5}
         res_e = {'sigma_e': 1e-38, 'lim_sigma_e_XENONnT': 1e-42, 'lim_sigma_e_XENONnT_rescaled': -1,
-                 'lim_sigma_e_DAMICM_rescaled': 1e-36, 'lim_sigma_e_DS50': 1e-39, 'lim_sigma_e_XENON10': -1}
-        # published XENONnT (1e-42) never enters: R_e = 1e-38/1e-39 = 10
+                 'lim_sigma_e_DAMICM_rescaled': 1e-36, 'lim_sigma_e_DS50': 1e-42, 'lim_sigma_e_DS50_rescaled': 1e-39,
+                 'lim_sigma_e_XENON10': -1}
+        # published XENONnT and DarkSide-50 (1e-42) never enter: R_e = 1e-38/1e-39 = 10
         self.assertAlmostEqual(mn.direct_electron_loglike('half_gauss', res_e), -0.5*(1/0.5)**2)
-        self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, lim_sigma_e_DS50=1e-37)), 0.)
+        self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, lim_sigma_e_DS50_rescaled=1e-37)), 0.)
+        # -2: no sensitivity in the halo of the card
+        self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, lim_sigma_e_DS50_rescaled=-2)), 0.)
         self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, sigma_e=-1)), 0.)
         self.assertEqual(mn.direct_electron_loglike('user', res_e), 0.)
 

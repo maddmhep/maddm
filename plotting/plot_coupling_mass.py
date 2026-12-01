@@ -8,8 +8,9 @@ With multiple mass columns, the last one is selected by default and reported.
 Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
 Electron cross sections use --dd-electron-power (defaults to --dd-nucleon-power).
-The envelope uses the XENONnT and DAMIC-M limits rescaled to the RAPIDD atomic responses (the published ones where no
-rescaled limit exists, e.g. DAMIC-M below 2 MeV); the published ones are shown as alternatives.
+The envelope uses the XENONnT, DAMIC-M and DarkSide-50 limits rescaled to the RAPIDD atomic responses and to the halo of
+the card (the published ones where no rescaled limit exists, e.g. DAMIC-M below 2 MeV); the published ones are shown as
+alternatives.
 Use --electron-limit-column lim_sigma_e_XENONnT to put the published ones in the envelope.
 Use --mass-column 'mass#9000005' (or --x-column) to choose the axis.
 Use --select 'BLOCK#1=0.1' to fix parameters; repeat for additional selections.
@@ -386,7 +387,8 @@ def fog_predictions(cols):
 
 # (published, rescaled) columns of the same DM-electron limit (MadDM ExpConstraints.DME_RESCALED_PAIRS)
 ELECTRON_PAIRS = (('lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'),
-                  ('lim_sigma_e_DAMICM', 'lim_sigma_e_DAMICM_rescaled'))
+                  ('lim_sigma_e_DAMICM', 'lim_sigma_e_DAMICM_rescaled'),
+                  ('lim_sigma_e_DS50', 'lim_sigma_e_DS50_rescaled'))
 # DM-electron columns of the scans written before they were named after the experiment
 ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_rescaled',
                            'lim_sigma_e_Xenon10': 'lim_sigma_e_XENON10', 'lim_sigma_e_Xenon1T': 'lim_sigma_e_XENON1T'}
@@ -405,7 +407,8 @@ def electron_label(key):
             'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
             'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; RAPIDD (QCDark2)',
-            'lim_sigma_e_DS50': 'DarkSide-50; Ar'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
+            'lim_sigma_e_DS50': 'DarkSide-50; Ar',
+            'lim_sigma_e_DS50_rescaled': 'DarkSide-50; RAPIDD'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
 
 
 def rescale(reference, prediction, target, power):
@@ -482,7 +485,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_XENONnT'])
     if electron_limit_column and electron_limit_column not in electron_limits:
         electron_limits.append(electron_limit_column)
-    # The published and rescaled curves of XENONnT and DAMIC-M are two conventions for the same experiment: only
+    # The published and rescaled curves of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same experiment: only
     # one of each pair enters the exclusion envelope: the rescaled ones (default), the published ones if the selected
     # XENONnT column is the published one (the other member of a pair if one is missing).
     use_rescaled = bool(primary_electron) and primary_electron.endswith('_rescaled')
@@ -508,14 +511,18 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
                          ['#a12b89', '#cc72b2', '#7353a6', '#2f7f8a', '#b0702a'][index % 5],
                          ':' if limit_key.endswith('_rescaled') else '-.'))
     # where the selected member of a pair has no limit (e.g. DAMIC-M rescaled below 2 MeV) the other one enters the
-    # envelope at that mass (stored as electron_<experiment>_fallback)
+    # envelope at that mass (stored as electron_<experiment>_fallback); not where it is -2, no sensitivity of the
+    # experiment in the halo of the card
     for published, rescaled in ELECTRON_PAIRS:
         chosen = [k for k in (published, rescaled) if envelope_choice.get(k)]
         if len(chosen) == 1 and all(k in envelope_choice for k in (published, rescaled)):
             other = rescaled if chosen[0] == published else published
             key = 'electron_' + other[len('lim_sigma_e_'):] + '_fallback'
-            curves[key] = np.where(np.isfinite(curves['electron_' + chosen[0][len('lim_sigma_e_'):]]), np.nan,
-                                   curves['electron_' + other[len('lim_sigma_e_'):]])
+            raw = numeric(cols, chosen[0])
+            blocked = np.isfinite(curves['electron_' + chosen[0][len('lim_sigma_e_'):]])
+            if raw is not None:
+                blocked |= raw == -2
+            curves[key] = np.where(blocked, np.nan, curves['electron_' + other[len('lim_sigma_e_'):]])
             references[key], targets[key] = 'sigma_e', other
             if np.isfinite(curves[key]).any():
                 upper_keys.append(key)

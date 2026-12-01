@@ -104,7 +104,11 @@ DD_ELECTRON_TARGETS = ('xe', 'ar', 'si')
 
 # DM-electron scattering: sigma_e is compared with the XENONnT upper limit (published and rescaled to the RAPIDD
 # atomic responses), with the DAMIC-M (published and rescaled to the RAPIDD silicon response) and DarkSide-50 upper
-# limits (ExpConstraints.DME_LIMITS, below 40 MeV, where XENONnT has no limit) and with the XENON10 S2-only data
+# limits (published and rescaled; ExpConstraints.DME_LIMITS, below 40 MeV, where XENONnT has no limit). The rescaled
+# limits are also taken from the halo of the collaborations (the SHM of arXiv:2105.00599) to the halo of the card,
+# as the DM-nucleon ratios R_E: sigma_lim x S(SHM)/S(card halo), with S the heavy-mediator signal of RAPIDD in the
+# signal window of the experiment (rapidd.electron.dme_halo_ratio; 1 for the default SHM of the card), and with the
+# XENON10 S2-only data
 # (arXiv:1703.00910: p-value of the most constraining S2 bin and the equivalent upper limit on sigma_e) and the XENON1T
 # S2-only data (arXiv:1907.11485: p-value in the region of interest of the DM mass, with the published background).
 # XENON10 and XENON1T are not the strongest constraints, but the only ones computed from the recoil spectrum of the
@@ -160,7 +164,8 @@ SCAN_COLUMN_NOTES = (
     ('R_fog_Xe', 'R_fog_Xe: signal of the model / signal at the xenon neutrino fog on the curve of R_DD_LZ (below the '
                  'fog if < 1; a reference, not a limit; -1 unavailable)'),
     ('lim_sigma_e_', 'lim_sigma_e_<experiment>: 90% CL upper limit on sigma_e (-1 outside the mass range); '
-                     '_rescaled: rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2); XENON10, '
+                     '_rescaled: rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo '
+                     'of the card (-2: no signal in the window of the experiment for this halo); XENON10, '
                      'XENON1T: from the recoil spectrum of the model and the S2-only data'))
 
 
@@ -333,12 +338,19 @@ class ExpConstraints:
     # DarkSide-50 from ~26 to 40 MeV. DAMIC-M is given as published (QCDark1 crystal form factor with analytic
     # screening) and rescaled to the RAPIDD silicon response (QCDark2 RPA dielectric function, the silicon target of
     # direct_electron_targets; 2 MeV - 1 GeV): the two are alternative conventions of the same limit, like the
-    # XENONnT pair. DarkSide-50 already uses the argon responses of RAPIDD and is not rescaled.
+    # XENONnT pair. DarkSide-50 already uses the argon responses of RAPIDD: its rescaled limit differs from the
+    # published one only by the halo of the card (DME_HALO_EXPERIMENTS).
     DME_LIMITS = (('DAMICM', 'electron_damicm', 'DAMIC-M'),
                   ('DAMICM_rescaled', 'electron_damicm_rescaled', 'DAMIC-M; RAPIDD (QCDark2)'),
-                  ('DS50', 'electron_ds50', 'DarkSide-50'))
+                  ('DS50', 'electron_ds50', 'DarkSide-50'),
+                  ('DS50_rescaled', 'electron_ds50_rescaled', 'DarkSide-50; RAPIDD'))
     # (published, rescaled) suffixes of lim_sigma_e_<suffix> that are two conventions of the same limit
-    DME_RESCALED_PAIRS = (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'))
+    DME_RESCALED_PAIRS = (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'), ('DS50', 'DS50_rescaled'))
+    # rescaled DM-electron limits taken from the halo of the collaboration to the halo of the card: limit key ->
+    # experiment of rapidd.electron.dme_halo_ratio (set_dme_halo_factors)
+    DME_HALO_EXPERIMENTS = collections.OrderedDict((('electron_rescaled', 'XENONnT'),
+                                                    ('electron_damicm_rescaled', 'DAMIC-M'),
+                                                    ('electron_ds50_rescaled', 'DarkSide-50')))
 
     def __init__(self):
 
@@ -368,7 +380,9 @@ class ExpConstraints:
             # (vendor/RAPIDD_for_DM/examples/damicm_dme_limit_rapidd.py), 2 MeV - 1 GeV
             'electron_damicm_rescaled': pjoin(rapidd_exp_dir, 'DAMIC-M', 'DAMIC-M_2025_DMe_heavy_QCDark_RAPIDD.dat'),
             # DarkSide-50 2023 (arXiv:2207.11968, argon, digitized), 14 MeV - 1 GeV
-            'electron_ds50': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat')
+            'electron_ds50': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat'),
+            # the same limit for the RAPIDD argon responses (the DarkSide-50 ones): it differs only by the halo factor
+            'electron_ds50_rescaled': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat')
         }
         # XLZD projections (maddm_card xlzd_limits): median 90% CL upper limits for 200 and 1000 tonne-years.
         # SI: XLZD Design Book (arXiv:2410.17137, Fig. 2); SD-p and SD-n: arXiv:2203.02309 (Fig. 7), 5 GeV - 1 TeV
@@ -388,6 +402,9 @@ class ExpConstraints:
         for key in self._dd_limit_file:
             self._dd_limit_rho.setdefault(key, 0.3)
         self._rhoDM = 0.3
+        # halo factors S(SHM)/S(card halo) of the rescaled DM-electron limits at the DM mass of the run
+        # (DME_HALO_EXPERIMENTS, set_dme_halo_factors); missing key = 1
+        self._dme_halo_factor = dict()
 
         self._dd_limit_mdm = dict()
         self._dd_limit_sigma = dict()
@@ -631,13 +648,24 @@ class ExpConstraints:
             out[curve] = self._dd_limit(key, mdm, '%s %s' % (experiment, curve), quiet=quiet) if HAS_NUMPY else -1
         return out
 
+    def dme_limit_in_range(self, key, mdm):
+        ''' True if the DM-electron limit of the limit-file key has a value at mdm '''
+        return (HAS_NUMPY and key in self._dd_limit_mdm and
+                np.min(self._dd_limit_mdm[key]) <= mdm <= np.max(self._dd_limit_mdm[key]))
+
+    def set_dme_halo_factors(self, factors):
+        ''' halo factors {limit key of DME_HALO_EXPERIMENTS: S(SHM)/S(card halo)} of the rescaled DM-electron limits
+        at the DM mass of the run (rapidd.electron.dme_halo_ratio); the keys not given have factor 1 '''
+        self._dme_halo_factor = dict(factors)
+
     #Returns a value in cm^2
     def DMe_max(self, mdm, rescaled=False, experiment='XENONnT'):
         ''' upper limit on the DM-electron reference cross section sigma_e (heavy mediator): the published XENONnT
-        limit, or (rescaled = True) the same limit rescaled to the RAPIDD atomic responses; with experiment = one
-        of the experiments of DME_LIMITS (DAMIC-M, DAMIC-M; RAPIDD (QCDark2), DarkSide-50), the limit of that
-        experiment (experiment = 'DAMIC-M' with rescaled = True is the same as 'DAMIC-M; RAPIDD (QCDark2)'). -1
-        outside the mass range of the limit. '''
+        limit, or (rescaled = True) the same limit rescaled to the RAPIDD atomic responses and to the halo of the card
+        (factor of set_dme_halo_factors); with experiment = one of the experiments of DME_LIMITS (DAMIC-M, DAMIC-M;
+        RAPIDD (QCDark2), DarkSide-50, DarkSide-50; RAPIDD), the limit of that experiment (experiment = 'DAMIC-M' with
+        rescaled = True is the same as 'DAMIC-M; RAPIDD (QCDark2)'). -1 outside the mass range of the limit or
+        without halo factor (no signal of the reference), -2 no sensitivity (no signal in the halo of the card). '''
         if experiment == 'XENONnT':
             key = 'electron_rescaled' if rescaled else 'electron'
         else:
@@ -665,7 +693,13 @@ class ExpConstraints:
             return -1
         else:
             # the limit spans several decades with few points: interpolate in log-log
-            return self._rho_rescale(key, np.power(10., np.interp(np.log10(mdm), np.log10(self._dd_limit_mdm[key]), np.log10(self._dd_limit_sigma[key]))))
+            limit = self._rho_rescale(key, np.power(10., np.interp(np.log10(mdm), np.log10(self._dd_limit_mdm[key]), np.log10(self._dd_limit_sigma[key]))))
+            factor = self._dme_halo_factor.get(key, 1.)
+            if np.isnan(factor):
+                return -1
+            if np.isinf(factor):
+                return -2
+            return limit * factor
 
     # Returns a value in cm^3/s
     def ID_max(self, mdm, channel, sigmav = True):
@@ -2249,6 +2283,27 @@ class MADDMRunCmd(cmd.CmdShell):
         return dict(modulation=bool(self.maddm_card['direct_modulation']), day_bins=int(self.maddm_card['day_bins']),
                     save_rates_per_bin=False, verbose=False)
 
+    def dme_halo_factors(self, mdm):
+        """{limit key: S(SHM)/S(card halo)} of the rescaled DM-electron limits with a value at mdm
+        (ExpConstraints.DME_HALO_EXPERIMENTS, rapidd.electron.dme_halo_ratio): the published limits assume the SHM of
+        arXiv:2105.00599, the default halo table of RAPIDD, so the factors are 1 (empty dict) for the default SHM of
+        the card. Leaves loaded the halo table of the card."""
+        from rapidd.core import halo_path_from_card, halo_path as default_halo_path
+        halo_path = halo_path_from_card(self.maddm_card, pjoin(self.dir_path, 'output', self.run_name))
+        if os.path.abspath(halo_path) == os.path.abspath(default_halo_path):
+            return {}
+        from rapidd.electron import dme_halo_ratio
+        if not getattr(self, '_dme_halo_info', False):
+            self._dme_halo_info = True
+            logger.info('DM-electron limits rescaled to RAPIDD (*) are also taken to the halo of the card (%s): '
+                        'limit x S(SHM)/S(card halo) in the signal window of each experiment'
+                        % self.maddm_card['halo_velocity_profile'])
+        factors = {}
+        for key, experiment in ExpConstraints.DME_HALO_EXPERIMENTS.items():
+            if self.limits.dme_limit_in_range(key, mdm):
+                factors[key] = dme_halo_ratio(experiment, mdm, halo_path)
+        return factors
+
     # flag of the heavy-mediator check of each DD kind in the results (DDMediatorCheck bit mask)
     DD_MEDIATOR_FLAG = {'nucleon': 'dd_light_mediator_warning', 'electron': 'dd_e_light_mediator_warning'}
 
@@ -2552,6 +2607,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 result['DM_response'] = -1
             # sigma_e is needed by the summary
             result.setdefault('sigma_e', -1)
+            # halo factors of the rescaled DM-electron limits (from the SHM of the collaborations to the halo of the card)
+            self._dme_halo_factors = self.dme_halo_factors(mdm)
 
         # the modulation halo tables (shared by the DM-nucleus and DM-electron rates) are not kept
         if self.maddm_card['direct_modulation']:
@@ -2572,6 +2629,7 @@ class MADDMRunCmd(cmd.CmdShell):
             
         if electron_recoil:
             self.limits.set_rhoDM(self.maddm_card['rhoDM'])  # limit at the local DM density of the card
+            self.limits.set_dme_halo_factors(getattr(self, '_dme_halo_factors', {}))
             self.last_results['lim_sigma_e_XENONnT'] = self.limits.DMe_max(mdm)
             self.last_results['lim_sigma_e_XENONnT_rescaled'] = self.limits.DMe_max(mdm, rescaled=True)
             for suffix, _, experiment in ExpConstraints.DME_LIMITS:
@@ -4652,11 +4710,11 @@ class MADDMRunCmd(cmd.CmdShell):
                 def print_e(ul, exp, mark=''):
                     self.print_ind('Sigma_e', sigma_e * xsi, sigma_e, ul, thermal=dm_scen, direc=False, exp=exp,
                                    what_width=14, mark=mark)
-                # XENONnT as published and rescaled to the RAPIDD atomic responses (*)
+                # XENONnT as published and rescaled to the RAPIDD atomic responses and to the halo of the card (*)
                 print_e(self.last_results['lim_sigma_e_XENONnT'], 'XENONnT')
                 print_e(self.last_results['lim_sigma_e_XENONnT_rescaled'], 'XENONnT', '(*)')
-                # DAMIC-M (published and rescaled to the RAPIDD silicon response (*)), DarkSide-50: shown only in
-                # their mass range
+                # DAMIC-M (published and rescaled to the RAPIDD silicon response (*)), DarkSide-50 (published and
+                # rescaled to the halo of the card (*)): shown only in their mass range
                 for suffix, _, experiment in ExpConstraints.DME_LIMITS:
                     if self.last_results.get('lim_sigma_e_' + suffix, -1) > 0:
                         rescaled = suffix.endswith('_rescaled')
@@ -4668,7 +4726,8 @@ class MADDMRunCmd(cmd.CmdShell):
                     print_e(self.last_results.get('lim_sigma_e_XENON10', -1), 'XENON10', '(**)')
                 if __dme_use_xenon1t_pvalue__ and has_s2:
                     print_e(self.last_results.get('lim_sigma_e_XENON1T', -1), 'XENON1T', '(**)')
-                logger.info('(*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2)')
+                logger.info('(*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the '
+                            'halo of the card')
                 if (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__) and has_s2:
                     logger.info('(**) = from the recoil spectrum of the model and the S2-only data (%d%% CL, any '
                                 'operator)' % round(100*__dme_xenon10_cl__))
@@ -5219,11 +5278,13 @@ class MADDMRunCmd(cmd.CmdShell):
             ul_DMe = self.last_results['lim_sigma_e_XENONnT']
             out.write(form_s('Sigma_e ref. (XENONnT)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe) + ']') + '# XENONnT\n')
             ul_DMe_rescaled = self.last_results['lim_sigma_e_XENONnT_rescaled']
-            out.write(form_s('Sigma_e ref. (XENONnT, rescaled)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_rescaled) + ']') + '# XENONnT rescaled to the RAPIDD atomic responses\n')
+            out.write(form_s('Sigma_e ref. (XENONnT, rescaled)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_rescaled) + ']') + '# XENONnT rescaled to the RAPIDD atomic responses and to the halo of the card\n')
             for suffix, _, experiment in ExpConstraints.DME_LIMITS:
                 ul = self.last_results.get('lim_sigma_e_' + suffix, -1)
-                note = ('DAMIC-M rescaled to the RAPIDD silicon response (QCDark2)' if suffix == 'DAMICM_rescaled'
-                        else '%s, published' % experiment)
+                note = {'DAMICM_rescaled': 'DAMIC-M rescaled to the RAPIDD silicon response (QCDark2) and to the halo '
+                                           'of the card',
+                        'DS50_rescaled': 'DarkSide-50 rescaled to the halo of the card'}.get(
+                            suffix, '%s, published' % experiment)
                 out.write(form_s('Sigma_e ref. (%s)' % experiment) + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul) + ']') + '# %s\n' % note)
             has_s2 = 'Xenon10_signal' in self.last_results  # Xenon rates computed
             if __dme_use_xenon10_pvalue__ and has_s2:
@@ -7204,10 +7265,10 @@ class Multinest(object):
         return 0.
         
     # DM-electron limits of the half_gauss likelihood (directE), in the RAPIDD conventions like the DM-nucleon ratios:
-    # XENONnT and DAMIC-M rescaled to the RAPIDD atomic responses, DarkSide-50 (RAPIDD argon responses), XENON10 and
-    # XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at this mass
-    DIRECT_ELECTRON_LIMITS = ('lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DAMICM_rescaled', 'lim_sigma_e_DS50',
-                              'lim_sigma_e_XENON10', 'lim_sigma_e_XENON1T')
+    # XENONnT, DAMIC-M and DarkSide-50 rescaled to the RAPIDD responses and to the halo of the card, XENON10 and
+    # XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at this mass, -2 = no sensitivity
+    DIRECT_ELECTRON_LIMITS = ('lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DAMICM_rescaled',
+                              'lim_sigma_e_DS50_rescaled', 'lim_sigma_e_XENON10', 'lim_sigma_e_XENON1T')
 
     def direct_electron_half_gauss(self, results):
         """The half-gauss DM-electron term of a point: R_e = sigma_e / (smallest available limit of
@@ -7217,8 +7278,9 @@ class Multinest(object):
         width = self.options['half_gauss_width'].get('directE', 0.01)
         if not getattr(self, '_direct_electron_info', False):
             self._direct_electron_info = True
-            logger.info('DM-electron likelihood: half-gauss term from R_e = sigma_e / the strongest of the XENONnT and '
-                        'DAMIC-M (rescaled to RAPIDD), DarkSide-50, XENON10 and XENON1T limits, width %s.' % width)
+            logger.info('DM-electron likelihood: half-gauss term from R_e = sigma_e / the strongest of the XENONnT, '
+                        'DAMIC-M and DarkSide-50 (rescaled to RAPIDD and to the halo of the card), XENON10 and XENON1T '
+                        'limits, width %s.' % width)
         sigma = results.get('sigma_e', -1)
         limits = [results.get(key, -1) for key in self.DIRECT_ELECTRON_LIMITS]
         limits = [lim for lim in limits if lim > 0]

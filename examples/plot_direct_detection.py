@@ -361,7 +361,8 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #
 # Once you are all set, you can run the process by pressing Enter. This module will compute the reference cross section :math:`\bar\sigma_e`
 # and compare it with the XENONnT limit, both as published and rescaled to the RAPIDD atomic responses, and, in their mass range, with the
-# DAMIC-M limit (published and rescaled to the RAPIDD silicon response) and the DarkSide-50 limit; with ``direct_mode = limit_and_rates``
+# DAMIC-M limit (published and rescaled to the RAPIDD silicon response) and the DarkSide-50 limit (published and rescaled; the rescaled
+# limits are also taken to the halo of the card, here the default SHM of the collaborations); with ``direct_mode = limit_and_rates``
 # it will also compute the DM-electron recoil rates and compare them with the XENON10 and XENON1T S2-only data.
 # Here we also ask for the silicon rates, with ``set direct_electron_targets xe, ar, si``.
 #
@@ -378,9 +379,10 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul       = 1.59e-37
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul (*)   = 2.02e-37
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul   = 2.73e-39
+#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul (*) = 2.73e-39
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON10 ul (**)  = 4.73e-38
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON1T ul (**)  = 3.04e-40
-#     INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2)
+#     INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo of the card
 #     INFO: (**) = from the recoil spectrum of the model and the S2-only data (90% CL, any operator)
 #     INFO: Recoil spectra: dRdE_electron.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 #     INFO:
@@ -388,7 +390,8 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #
 # where ``All DM`` refers to the reference DM-electron cross section in case the DM particle contributes to the entire dark matter density of the universe,
 # ``ALLOWED`` indicates that the model is consistent with the corresponding upper limit, shown in the last column. The published and rescaled
-# limits of XENONnT and DAMIC-M are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses of the rates). The XENON10 limit is the cross section
+# limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses
+# and the halo of the card, as the rates; for DarkSide-50 only the halo differs, so with the default SHM the two coincide). The XENON10 limit is the cross section
 # for which the p-value of the most constraining S2 bin falls below 0.1; the p-value itself is written in ``MadDM_results.txt``.
 # The XENON1T limit is defined in the same way from the XENON1T S2-only data (one region of interest per DM mass,
 # with the published background); both p-values are written in ``MadDM_results.txt``.
