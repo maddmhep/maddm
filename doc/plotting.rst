@@ -16,9 +16,10 @@ recoil spectra, one column per target selected in the ``maddm_card``:
 ``dRdE_electron.dat`` (electron recoils, ``direct_electron_targets``;
 the rate summed over the shells for each target, then the rate of each
 shell). With xenon among the electron targets, the run also writes the
-XENON10 and XENON1T S2 spectra (``dRdS2_electron_XENON10.dat``,
-``dRdS2_electron_XENON1T.dat``) and the XENON10 signal per S2 bin
-(``signal_e_recoil.dat``). With silicon among the electron targets
+rate versus the number of electrons of the XENON10 analysis, before the
+S2 response (``dRdne_electron_XENON10.dat``), and the XENON10 and
+XENON1T S2 spectra (``dRdS2_electron_XENON10.dat``,
+``dRdS2_electron_XENON1T.dat``). With silicon among the electron targets
 (``si``), the run writes ``dRdE_electron_Si.dat`` (rate versus the
 deposited energy, 0.1 to 50 eV, on its own grid) and
 ``dRdQ_electron_Si.dat`` (rate per number of electron-hole pairs,

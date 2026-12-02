@@ -2580,8 +2580,9 @@ class MADDMRunCmd(cmd.CmdShell):
                 sys.path.insert(0, RP_parent)
             from rapidd.alpha_map import electron_alphas_valid
             if electron_alphas_valid(alphaq_values) and self.direct_rates():
-                # rates of the selected targets (dRdE_electron.dat) and, with Xenon, the XENON10 / XENON1T
-                # S2 signals (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat)
+                # rates of the selected targets (dRdE_electron.dat) and, with Xenon, the rate versus the number
+                # of electrons of XENON10 (dRdne_electron_XENON10.dat) and the XENON10 / XENON1T S2 signals
+                # (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat)
                 from rapidd.calc_dRdE import DDrate_electron_save
                 from rapidd.core import halo_path_from_card
                 rapidd_out_path = pjoin(self.dir_path,'output', self.run_name)
@@ -4731,7 +4732,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 if (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__) and has_s2:
                     logger.info('(**) = from the recoil spectrum of the model and the S2-only data (%d%% CL, any '
                                 'operator)' % round(100*__dme_xenon10_cl__))
-            self._log_recoil_files(['dRdE_electron.dat', 'dRdS2_electron_XENON10.dat', 'dRdS2_electron_XENON1T.dat',
+            self._log_recoil_files(['dRdE_electron.dat', 'dRdne_electron_XENON10.dat', 'dRdS2_electron_XENON10.dat',
+                                    'dRdS2_electron_XENON1T.dat',
                                     'dRdE_electron_Si.dat', 'dRdQ_electron_Si.dat'])
 
         # INDIRECT DETECTION
@@ -6372,7 +6374,8 @@ When you are done with such edition, just press enter (or write 'done' or '0')
         logger.info("                     and of direct_electron_targets (%s) in dRdE_electron.dat (si: dRdE_electron_Si.dat"
                     % ', '.join(DD_ELECTRON_TARGETS))
         logger.info("                     and dRdQ_electron_Si.dat, rate per electron-hole pair); with xe also")
-        logger.info("                     dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat and the XENON10/XENON1T results")
+        logger.info("                     dRdne_electron_XENON10.dat (rate per number of electrons), dRdS2_electron_XENON10.dat,")
+        logger.info("                     dRdS2_electron_XENON1T.dat and the XENON10/XENON1T results")
         logger.info("  A quick way to set it up is to type: 'set limit' or 'set limit_and_rates'")
         
     def help_relic(self):

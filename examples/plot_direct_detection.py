@@ -384,7 +384,7 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON1T ul (**)  = 3.04e-40
 #     INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo of the card
 #     INFO: (**) = from the recoil spectrum of the model and the S2-only data (90% CL, any operator)
-#     INFO: Recoil spectra: dRdE_electron.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
+#     INFO: Recoil spectra: dRdE_electron.dat, dRdne_electron_XENON10.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 #     INFO:
 #     INFO: Results written in: /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01/MadDM_results.txt
 #
@@ -406,12 +406,12 @@ events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0
 #
 # In this folder, you will find the results, such as the cross section and p-values, in a file named ``MadDM_results.txt``.
 #
-# The raw output of the Fortran module of MadDM, such as the DM mass and the effective DM-electron couplings, is in the ``maddm.out`` file,
-# and the XENON10 signal in each S2 bin is in ``signal_e_recoil.dat``.
+# The raw output of the Fortran module of MadDM, such as the DM mass and the effective DM-electron couplings, is in the ``maddm.out`` file.
 #
 # With ``direct_mode = limit_and_rates`` (the default) you can also find the differential recoil spectra vs energy in ``dRdE_electron.dat``
 # (for each atom of ``direct_electron_targets``, ``xe`` and/or ``ar``, the rate summed over the shells and then the rate of each shell)
-# and, for Xenon, the number of events vs scintillation signal in ``dRdS2_electron_XENON10.dat`` and ``dRdS2_electron_XENON1T.dat``.
+# and, for Xenon, the rate vs the number of electrons with the XENON10 ionization model, before the S2 response, in ``dRdne_electron_XENON10.dat``
+# (events per kg and day, total and per shell), and the number of events vs scintillation signal in ``dRdS2_electron_XENON10.dat`` and ``dRdS2_electron_XENON1T.dat``.
 # With ``direct_mode = limit`` (``set limit``) only sigma_e and the published limits (XENONnT, DAMIC-M, DarkSide-50) are computed: the XENON10 and XENON1T results need the Xenon rates.
 # For silicon (``si``) the rate is in ``dRdE_electron_Si.dat``, versus the deposited energy (0.1 to 50 eV), and in ``dRdQ_electron_Si.dat``,
 # per number of electron-hole pairs (Ramanathan-Kurinsky ionization probabilities at 100 K), the quantity measured by skipper-CCD
