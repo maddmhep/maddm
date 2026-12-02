@@ -9,11 +9,13 @@ Based on the existing MadGraph architecture, MadDM is easily integrable into any
 
 MadDM is a plugin for MadGraph. It requires either
 
-- [MG5_aMC@NLO](https://launchpad.net/mg5amcnlo/+download) v3.8.x, with Python 3.8 or higher, or
+- [MG5_aMC@NLO](https://launchpad.net/mg5amcnlo/+download) v3.8.x, with Python 3.10 or higher, or
 - [MadGraph7](https://github.com/MadGraphTeam/MadGraph7/releases) v0.2.x, with Python 3.12 or higher,
 
-together with a Fortran compiler and `make`. The numerical calculations need `numpy`, `scipy` and `matplotlib`:
+together with a Fortran compiler, `make` and `unzip` (used by MadGraph to import models from its database). The numerical calculations need `numpy` 2.0 or later, `scipy` 1.13 or later and `matplotlib` 3.8.4 or later:
 run `install py_requirements` at the MadDM prompt to install them in the Python environment running MadGraph.
+pip cannot install packages in a Python managed by the operating system (for example the system Python of Debian or Ubuntu):
+create and activate a virtual environment (`python3 -m venv ~/maddm-env`, `source ~/maddm-env/bin/activate`) and start MadGraph from it.
 
 At the MadGraph prompt (`./bin/mg5_aMC` or `./bin/madgraph`), run `install maddm`, quit, and start MadDM from the MadGraph root:
 

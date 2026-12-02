@@ -10,6 +10,7 @@ import subprocess
 from . import maddm_run_interface as maddm_run_interface
 from . import dm_tutorial_text as dm_tutorial_text
 from . import data_install
+from .indirect import indirect_compat
 
 import madgraph.core.base_objects as base_objects
 import madgraph.core.helas_objects as helas_objects
@@ -155,9 +156,10 @@ class MadDM_interface(master_interface.MasterCmd):
         if os.path.exists(pjoin(MG5DIR, 'PPPC4DMID')):
             self.options['pppc4dmid_path'] = pjoin(MG5DIR, 'PPPC4DMID')
         
-        if data_install.missing_python_requirements():
-            logger.critical("Fermi-LAT and HESS limits calculation for indirect detection requires numpy and scipy. Please install the missing modules.")
-            logger.info("you can try to use \"pip install scipy\"")
+        missing = data_install.missing_python_requirements()
+        if missing:
+            logger.warning("Indirect-detection limits need %s. Run 'install py_requirements' at the MadDM prompt."
+                           % ', '.join(missing))
 
         self.exec_cmd('save options %s' % 'pppc4dmid_path')
 
@@ -218,6 +220,8 @@ class MadDM_interface(master_interface.MasterCmd):
                     return
                 if package == 'reweight_tools':
                     return data_install.install_reweight_tools(heptools)
+                if package == 'zlib' and len(split) == 1:
+                    return data_install.install_zlib(heptools)
                 if package == 'pythia8':
                     if not self.prepare_python_requirements(build_tools=True):
                         logger.info('Pythia8 installation deferred. Run `install py_requirements` first.')
@@ -225,16 +229,12 @@ class MadDM_interface(master_interface.MasterCmd):
                     if not shutil.which('rsync'):
                         raise self.InvalidCmd('The Pythia8 installer requires rsync. Install rsync and retry.')
                     options = list(additional_options)
-                    zlib = heptools / 'zlib'
-                    has_local_zlib = ((zlib / 'include/zlib.h').is_file()
-                                      and any(zlib.glob('lib*/libz.*')))
-                    if not has_local_zlib and not any(
-                            arg.startswith(('--zlib_tarball=', '--with_zlib='))
-                            for arg in split[1:] + options):
-                        archive = data_install.verified_archive(
-                            heptools / 'maddm_cache', *data_install.ZLIB_ARCHIVE)
-                        logger.info('Using verified zlib archive: %s', archive)
-                        options.append('--zlib_tarball=' + str(archive))
+                    # Build the pinned zlib here: the MadGraph installer would build its own version.
+                    if not any(arg.startswith(('--zlib_tarball=', '--with_zlib='))
+                               for arg in split[1:] + options):
+                        zlib = data_install.install_zlib(heptools)
+                        logger.info('Using zlib %s in %s', data_install.ZLIB_VERSION, zlib)
+                        options.append('--with_zlib=' + str(zlib))
                         additional_options = options
             except data_install.DataInstallError as error:
                 raise self.InvalidCmd(str(error)) from error
@@ -301,14 +301,28 @@ class MadDM_interface(master_interface.MasterCmd):
                 logger.error("RAPIDD download failed: %s is incomplete" % self.rapidd_dir)
                 return False
 
-        if not shutil.which('cmake'):
-            logger.error("cmake is required to compile RAPIDD. Please install cmake and run 'install RAPIDD'.")
-            return False
-        logger.info("Compiling RAPIDD...", '$MG:BOLD')
         heptools = data_install.heptools_dir(MG5DIR, self.options.get('heptools_install_dir'))
+        tools_bin = data_install.reweight_tools_bin(heptools)
+        cmake = data_install.cmake_executable(tools_bin)
+        if cmake is None:
+            found = data_install.outdated_cmake() if shutil.which('cmake') else None
+            question = ("RAPIDD needs cmake %s or later (%s). Do you want to install it with pip in %s [y] "
+                        "or install it yourself [n]?" % (data_install.MIN_CMAKE,
+                        'found %s' % found if found else 'not found', tools_bin.parent))
+            if self.ask(question, 'y', ['y', 'n']) != 'y':
+                logger.error("RAPIDD not compiled: install cmake %s or later and run 'install RAPIDD'."
+                             % data_install.MIN_CMAKE)
+                return False
+            try:
+                cmake = data_install.install_cmake(heptools)
+            except data_install.DataInstallError as error:
+                logger.error("%s. Install cmake %s or later yourself and run 'install RAPIDD'."
+                             % (error, data_install.MIN_CMAKE))
+                return False
+        logger.info("Compiling RAPIDD...", '$MG:BOLD')
         source = Path(self.rapidd_dir) / 'lib'
         build = source / 'build'
-        configure = ['cmake', '-S', str(source), '-B', str(build)]
+        configure = [cmake, '-S', str(source), '-B', str(build)]
         try:
             gsl = heptools / 'GSL'
             if (gsl / 'include/gsl/gsl_version.h').is_file():
@@ -322,7 +336,7 @@ class MadDM_interface(master_interface.MasterCmd):
             if result.returncode:
                 logger.error("RAPIDD CMake configuration failed:\n%s", result.stdout)
                 return False
-            subprocess.run(['cmake', '--build', str(build), '--parallel'], check=True)
+            subprocess.run([cmake, '--build', str(build), '--parallel'], check=True)
         except (OSError, subprocess.CalledProcessError, data_install.DataInstallError) as error:
             logger.error("RAPIDD compilation failed: %s" % error)
             return False
@@ -989,6 +1003,7 @@ class MadDM_interface(master_interface.MasterCmd):
         lineargs = self.split_arg(line)
         self.check_import(lineargs)
         if lineargs and lineargs[0].startswith('model'):
+            self.check_unzip(lineargs[1:])
             #reset DM information
             self._param_card = None
             self._dm_candidate = []
@@ -1003,6 +1018,18 @@ class MadDM_interface(master_interface.MasterCmd):
                 self.options['apply_flavor_grouping'] = False
 
         return super(MadDM_interface, self).do_import(line, *args, **opts)
+
+    @staticmethod
+    def check_unzip(args):
+        """MadGraph unpacks the models it downloads from its database (FeynRules models such as DMsimp are
+        .zip archives) with unzip, and only says 'Impossible to unpack the model' when unzip is missing."""
+        name = args[0].split('-')[0] if args else ''
+        if not name or shutil.which('unzip') or os.path.exists(name) or \
+                os.path.isdir(pjoin(MG5DIR, 'models', name)):
+            return
+        logger.warning("unzip not found: MadGraph needs it to unpack the models downloaded from its database. "
+                       "If the import fails, install unzip (apt install unzip on Debian/Ubuntu, dnf install unzip "
+                       "on Fedora) and repeat it.")
 
     def clean_process(self):
         """ensure that all processes are cleaned from memory.
@@ -2165,6 +2192,13 @@ class MadDM_interface(master_interface.MasterCmd):
 
     def install_indirect(self):
         """Check Python first, then offer Pythia8 and source spectra on first use."""
+        include = indirect_compat.missing_python_headers()
+        if include:
+            logger.warning('Indirect detection with sigmav_method = reshuffling (the default) builds a Python '
+                           'extension at launch, which needs the development headers of the Python running '
+                           'MadDM (Python.h, not found in %s). Install them before launching (python3-dev on '
+                           'Debian/Ubuntu, python3-devel on Fedora), or set sigmav_method to madevent or '
+                           'inclusive.', include)
         if not self.prepare_python_requirements(build_tools=True):
             logger.info('Indirect-detection setup deferred; diagram generation remains available. '
                         'Run `install py_requirements` before installing Pythia8 or launching a calculation.')

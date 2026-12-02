@@ -11,6 +11,7 @@ import re
 import shutil
 import shlex
 import sys
+import sysconfig
 
 
 # MadDM shortcuts may also be entered as `add process <shortcut>`.
@@ -61,11 +62,23 @@ def missing_reweight_build_tools(tools_bin=None):
     return [name for name in ('meson', 'ninja') if shutil.which(name, path=search_path) is None]
 
 
+def missing_python_headers():
+    """F2PY compiles a C extension for the running Python, which needs its Python.h."""
+    include = sysconfig.get_path('include')
+    return None if include and (Path(include) / 'Python.h').is_file() else (include or '?')
+
+
 def require_reweight_build_tools():
     missing = missing_reweight_build_tools()
     if missing:
         raise RuntimeError('Precise velocity reweighting needs '+', '.join(missing)+
                            ' for the F2PY build. Run `install py_requirements` (or `install reweight_tools`) at the main MadDM prompt, then relaunch.')
+    include = missing_python_headers()
+    if include:
+        raise RuntimeError('Precise velocity reweighting builds a Python extension with F2PY, which needs the '
+                           'development headers of the Python running MadDM (Python.h, not found in %s). '
+                           'Install them (python3-dev on Debian/Ubuntu, python3-devel on Fedora), '
+                           'then relaunch.' % include)
 
 
 @contextmanager

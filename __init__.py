@@ -18,7 +18,7 @@ new_reweight = {'indirect': MGoutput.Indirect_Reweight}
 
 ## The test/code have been validated up to this version
 latest_validated_version = (3,8,1)
-minimal_mg5amcnlo_version = (2,9,18)
+minimal_mg5amcnlo_version = (3,8,0)
 maximal_mg5amcnlo_version = (3,8,1)
 
 ## MadGraph7 checks its own version numbering

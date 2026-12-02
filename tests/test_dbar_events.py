@@ -66,8 +66,7 @@ class ForecastTests(unittest.TestCase):
         for name, (low, high, sensitivity) in dbar.WINDOWS.items():
             grid = np.linspace(low, high, 20001)
             flux = dbar.flux_per_nucleon(template, grid, 3.e-26, .7)
-            trapezoid = getattr(np, 'trapezoid', None) or np.trapz
-            independent = 2*trapezoid(flux, grid)/((high-low)*sensitivity)
+            independent = 2*np.trapezoid(flux, grid)/((high-low)*sensitivity)
             self.assertLess(abs(result['cases']['all_dm']['windows'][name]['expected_events']/independent-1), 1.e-7)
 
     def test_branching_rate_density_and_thermal_linearity(self):

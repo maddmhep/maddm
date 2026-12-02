@@ -60,8 +60,19 @@ class BuildTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'install reweight_tools'):
                 indirect_compat.require_reweight_build_tools()
         with patch.object(indirect_compat.sys, 'version_info', (3, 13, 0)), \
-             patch.object(indirect_compat.shutil, 'which', return_value='/tools/bin/tool'):
+             patch.object(indirect_compat.shutil, 'which', return_value='/tools/bin/tool'), \
+             patch.object(indirect_compat, 'missing_python_headers', return_value=None):
             indirect_compat.require_reweight_build_tools()
+
+    def test_missing_python_headers_are_reported_before_the_f2py_build(self):
+        with tempfile.TemporaryDirectory() as include:
+            with patch.object(indirect_compat.sysconfig, 'get_path', return_value=include):
+                self.assertEqual(indirect_compat.missing_python_headers(), include)
+                with patch.object(indirect_compat, 'missing_reweight_build_tools', return_value=[]), \
+                     self.assertRaisesRegex(RuntimeError, 'Python.h, not found in .*python3-dev'):
+                    indirect_compat.require_reweight_build_tools()
+                (Path(include)/'Python.h').write_text('')
+                self.assertIsNone(indirect_compat.missing_python_headers())
 
     def test_actual_reweight_hook_checks_dependencies_before_export(self):
         tree = ast.parse((ROOT/'MGoutput.py').read_text())
