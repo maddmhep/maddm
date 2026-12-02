@@ -25,10 +25,9 @@ deposited energy, 0.1 to 50 eV, on its own grid) and
 ``dRdQ_electron_Si.dat`` (rate per number of electron-hole pairs,
 1 to 10). With ``direct_modulation = True``, the run
 also writes the annual modulation: the rate of each target in each
-time bin of the year (``rate_vs_time_nucleon.dat``,
-``rate_vs_time_electron.dat``) and the spectra averaged over and
-integrated over the year (``dRdE_modulation_nucleon.dat``,
-``dRdE_modulation_electron.dat``). The run ``README.md`` lists the files
+time bin of the year (``dRdt_nucleon.dat``,
+``dRdt_electron.dat``) and the spectra averaged over the year
+(``dRdE_modul_avg_nucleon.dat``, ``dRdE_modul_avg_electron.dat``). The run ``README.md`` lists the files
 that were produced.
 
 With Matplotlib installed, MadDM plots available source yields and

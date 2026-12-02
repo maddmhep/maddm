@@ -2355,7 +2355,8 @@ class MADDMRunCmd(cmd.CmdShell):
         return out
 
     def _log_recoil_files(self, names):
-        """Tell where the recoil spectra of the current run are (direct_mode = limit_and_rates)."""
+        """Tell where the recoil spectra of the current run are (direct_mode = limit_and_rates; with
+        direct_modulation also the dRdt_* and dRdE_modul_avg_* files)."""
         run_dir = pjoin(self.dir_path, 'output', str(self.last_results.get('run', '')))
         found = [name for name in names if os.path.isfile(pjoin(run_dir, name))]
         if found:
@@ -4690,7 +4691,7 @@ class MADDMRunCmd(cmd.CmdShell):
                     logger.warning(line[len('WARNING: '):])
                 else:
                     logger.info(line)
-            self._log_recoil_files(['dRdE_nucleon.dat'])
+            self._log_recoil_files(['dRdE_nucleon.dat', 'dRdt_nucleon.dat', 'dRdE_modul_avg_nucleon.dat'])
 
         if self.mode['direct_electron'] and (mdm <= self.maddm_card['direct_electron_dm_mass_max'] or self.maddm_card['direct_electron_mode']=='always'):
 
@@ -4733,8 +4734,8 @@ class MADDMRunCmd(cmd.CmdShell):
                     logger.info('(**) = from the recoil spectrum of the model and the S2-only data (%d%% CL, any '
                                 'operator)' % round(100*__dme_xenon10_cl__))
             self._log_recoil_files(['dRdE_electron.dat', 'dRdne_electron_XENON10.dat', 'dRdS2_electron_XENON10.dat',
-                                    'dRdS2_electron_XENON1T.dat',
-                                    'dRdE_electron_Si.dat', 'dRdQ_electron_Si.dat'])
+                                    'dRdS2_electron_XENON1T.dat', 'dRdt_electron.dat', 'dRdE_modul_avg_electron.dat',
+                                    'dRdE_electron_Si.dat', 'dRdQ_electron_Si.dat', 'dRdE_modul_avg_electron_Si.dat'])
 
         # INDIRECT DETECTION
         detailled_keys = [k for k in self.last_results.keys() if k.startswith('taacsID#')]

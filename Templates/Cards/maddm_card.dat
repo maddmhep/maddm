@@ -80,7 +80,7 @@
 #    (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat) and the XENON10 limit on sigma_e
    %(direct_mode)s = direct_mode ! limit, limit_and_rates
    %(direct_nucleon_targets)s = direct_nucleon_targets ! one or more of xe, ge, ar, f (comma separated)
-   %(direct_electron_targets)s = direct_electron_targets ! one or more of xe, ar (comma separated)
+   %(direct_electron_targets)s = direct_electron_targets ! one or more of xe, ar, si (comma separated; si: dRdE_electron_Si.dat, dRdQ_electron_Si.dat)
 # Nuclear responses of the DM-nucleus spectra (dRdE_nucleon.dat, direct_mode = limit_and_rates): chiral_eft
 # (SI: Hoferichter, Klos, Menendez, Schwenk 2019, with the two-body pion couplings; SD: Hoferichter, Menendez,
 # Schwenk 2020, with the two-body currents of the axial-vector coupling) or nreft (one-body NREFT responses, O_1
@@ -90,7 +90,9 @@
 
 # Annual modulation of the direct detection rates (DM-nucleus and DM-electron): the year
 # (365.24 days) is divided in day_bins bins, the rates are computed at the bin centers
-# t_i = (i+0.5)*365.24/day_bins days since March 22 (one halo table per bin: slower)
+# t_i = (i+0.5)*365.24/day_bins days since March 22 (one halo table per bin: slower). Rate per time bin
+# in dRdt_nucleon.dat, dRdt_electron.dat (one column per target, si included), spectra averaged over the year
+# in dRdE_modul_avg_nucleon.dat, dRdE_modul_avg_electron.dat (si: dRdE_modul_avg_electron_Si.dat)
    %(direct_modulation)s = direct_modulation ! compute the annual modulation
    %(day_bins)s       = day_bins  ! number of time bins of the year
 

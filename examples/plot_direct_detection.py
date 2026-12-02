@@ -221,17 +221,18 @@ plot_dd_rates('./plot_data/dRdE_nucleon.dat')
 #
 # The run folder then also contains:
 #
-# * ``rate_vs_time_nucleon.dat``: :math:`t_i` [days since March 22], :math:`\Delta t` [days] and, for each target,
+# * ``dRdt_nucleon.dat``: :math:`t_i` [days since March 22], :math:`\Delta t` [days] and, for each target,
 #   ``R_<target>`` :math:`= \Delta t \int \frac{dR}{dE}(t_i)\, dE` [events/kg per time bin]. The integral covers the
 #   whole energy grid of ``dRdE_nucleon.dat`` (0.01-40 keV), without threshold or efficiency;
-# * ``dRdE_modulation_nucleon.dat``: :math:`E_R` [keV] and, for each target, the spectrum averaged over the year
-#   ``drde_<target>_avg`` [events/kg/day/keV] and integrated over the year ``drde_<target>_year`` [events/kg/yr/keV].
+# * ``dRdE_modul_avg_nucleon.dat``: :math:`E_R` [keV] and, for each target, the spectrum averaged over the year
+#   ``drde_<target>_avg`` [events/kg/day/keV] (times 365.24 days: the spectrum integrated over the year).
 #   The averaged spectrum is close to the one of ``dRdE_nucleon.dat`` (here the total rates agree within 0.3%), except
 #   in the tail near the kinematic endpoint, which depends on the maximal DM velocity in the detector frame and is
 #   therefore set by the fastest time bins.
 #
 # The same flag gives the modulation of the DM-electron rates (``direct_electron``, see below), in
-# ``rate_vs_time_electron.dat`` and ``dRdE_modulation_electron.dat``, with the same format.
+# ``dRdt_electron.dat`` (one column per target, silicon included) and ``dRdE_modul_avg_electron.dat``
+# (silicon, on its own energy grid: ``dRdE_modul_avg_electron_Si.dat``), with the same format.
 #
 # The files used below were produced with the commands above (default model parameters, 10 GeV DM).
 # The rate of each time bin is fitted with :math:`R(t) = S_0 + S_m \cos[2\pi (t - t_\mathrm{max})/T]`, with
@@ -243,16 +244,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 YEAR_DAYS = 365.24
-T0_DATE = datetime.date(2018, 3, 22)  # t = 0 of rate_vs_time_*.dat
+T0_DATE = datetime.date(2018, 3, 22)  # t = 0 of dRdt_*.dat
 
 
 def plot_dd_modulation(rate_file):
     """
-    Plots the relative annual modulation of the rate of each target in rate_vs_time_nucleon.dat
-    (or rate_vs_time_electron.dat) and fits it with S0 + Sm cos(2 pi (t - t_max)/year).
+    Plots the relative annual modulation of the rate of each target in dRdt_nucleon.dat
+    (or dRdt_electron.dat) and fits it with S0 + Sm cos(2 pi (t - t_max)/year).
 
     Parameters:
-    rate_file (str): Path to the rate_vs_time_*.dat file.
+    rate_file (str): Path to the dRdt_*.dat file.
     """
     # header: t [days since 22-03-2018] dt [days] R_<target> [events/kg/dt] ...
     with open(rate_file) as file:
@@ -279,39 +280,37 @@ def plot_dd_modulation(rate_file):
     months = [datetime.date(2018 + (3 + m) // 12, (3 + m) % 12 + 1, 1) for m in range(12)]
     plt.xticks([(m - T0_DATE).days for m in months], [f'{m:%b}' for m in months])
     plt.axhline(0, color='gray', linewidth=0.8)
-    plt.xlabel('Date (time bins of rate_vs_time_nucleon.dat)')
+    plt.xlabel('Date (time bins of dRdt_nucleon.dat)')
     plt.ylabel('$R(t)/S_0 - 1$ [%]')
     plt.title('Annual modulation of the DM-nucleus rates')
     plt.legend()
     plt.show()
 
-plot_dd_modulation('./plot_data/rate_vs_time_nucleon.dat')
+plot_dd_modulation('./plot_data/dRdt_nucleon.dat')
 
 # %%
 # The rate peaks at the beginning of June, when the Earth velocity is aligned with the one of the Sun, and the modulated
-# fraction is a few percent for this light DM. The year-integrated spectrum of ``dRdE_modulation_nucleon.dat`` gives
-# the expected number of events of an exposure in kg yr, for instance above an energy threshold:
+# fraction is a few percent for this light DM. The spectrum averaged over the year of ``dRdE_modul_avg_nucleon.dat``,
+# times 365.24 days, gives the expected number of events of an exposure in kg yr, for instance above an energy threshold:
 
 def events_per_exposure(spectrum_file, threshold_keV=1.0, exposure_kg_yr=1.0e3):
     """
-    Number of events above threshold_keV for an exposure in kg yr, from the drde_<target>_year columns
-    of dRdE_modulation_nucleon.dat (or dRdE_modulation_electron.dat), without efficiency.
+    Number of events above threshold_keV for an exposure in kg yr, from the drde_<target>_avg columns
+    of dRdE_modul_avg_nucleon.dat (or dRdE_modul_avg_electron.dat), without efficiency.
     """
-    # header: E [keV] drde_<target>_avg [events/kg/day/keV] ... drde_<target>_year [events/kg/yr/keV] ...
+    # header: E [keV] drde_<target>_avg [events/kg/day/keV] ...
     with open(spectrum_file) as file:
         names = file.readline().split()[1:]
-    columns = [name for name in names if name.startswith('drde_')]
+    targets = [name[len('drde_'):-len('_avg')] for name in names if name.startswith('drde_')]
     data = np.loadtxt(spectrum_file)
     energy = data[:, 0]
     above = energy >= threshold_keV
-    for k, name in enumerate(columns):
-        if name.endswith('_year'):
-            target = name[len('drde_'):-len('_year')]
-            spectrum, e = data[above, k + 1], energy[above]
-            n_events = exposure_kg_yr * np.sum(np.diff(e) * (spectrum[1:] + spectrum[:-1]) / 2)  # trapezoidal rule
-            print(f'{target}: {n_events:.3e} events above {threshold_keV} keV in {exposure_kg_yr:g} kg yr')
+    for k, target in enumerate(targets):
+        spectrum, e = data[above, k + 1] * 365.24, energy[above]  # events/kg/yr/keV
+        n_events = exposure_kg_yr * np.sum(np.diff(e) * (spectrum[1:] + spectrum[:-1]) / 2)  # trapezoidal rule
+        print(f'{target}: {n_events:.3e} events above {threshold_keV} keV in {exposure_kg_yr:g} kg yr')
 
-events_per_exposure('./plot_data/dRdE_modulation_nucleon.dat', threshold_keV=1.0, exposure_kg_yr=1.0e3)
+events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0, exposure_kg_yr=1.0e3)
 
 # %%
 # ---------------------------------------------------------
