@@ -132,7 +132,7 @@ scattering, available if the model has DM-electron couplings). What they compute
 
 ``limit_and_rates`` (the default) computes the cross sections, compares them with the exclusion limits and saves the
 recoil spectra of the targets in ``direct_nucleon_targets`` (``xe``, ``ge``, ``ar``, ``f``) and
-``direct_electron_targets`` (``xe``, ``ar``); ``limit`` computes only the cross sections and the limits, which is faster
+``direct_electron_targets`` (``xe``, ``ar``, ``si``); ``limit`` computes only the cross sections and the limits, which is faster
 (for instance in scans). See the :doc:`direct detection tutorial <plot_direct_detection>` for the details.
 
 You can set the model parameters in the ``param_card.dat`` by pressing 7, or by editing the file directly in the process folder (in this case ``DMspin1/Cards/param_card.dat``).
