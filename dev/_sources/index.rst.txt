@@ -14,25 +14,28 @@ Requirements
 
 - One of the following MadGraph versions:
 
-  - `MG5_aMC@NLO <https://launchpad.net/mg5amcnlo/+download>`__ v3.8.x, with Python 3.8 or higher;
+  - `MG5_aMC@NLO <https://launchpad.net/mg5amcnlo/+download>`__ v3.8.x, with Python 3.10 or higher;
   - `MadGraph7 <https://github.com/MadGraphTeam/MadGraph7/releases>`__ v0.2.x, with Python 3.12 or higher.
 
-- Python packages: `numpy <https://numpy.org/>`__, `scipy <https://scipy.org/>`__ and `matplotlib <https://matplotlib.org/>`__.
+- Python packages: `numpy <https://numpy.org/>`__ 2.0 or later, `scipy <https://scipy.org/>`__ 1.13 or later and `matplotlib <https://matplotlib.org/>`__ 3.8.4 or later.
   Numerical calculations require them; model import, definitions, diagram generation and process export do not.
   Use ``install py_requirements`` at the MadDM prompt to install them, together with Meson and Ninja, in the Python environment running MadGraph.
   MadDM uses Conda only for a Conda-managed interpreter, otherwise pip through the running Python; neither is needed if you install the packages yourself.
+  pip cannot install packages in a Python managed by the operating system (for example the system Python of Debian or Ubuntu): create and activate a virtual environment (``python3 -m venv ~/maddm-env``, ``source ~/maddm-env/bin/activate``) and start MadGraph from it.
   For indirect detection, the installation choice is shown before the Pythia 8 setup, without an answer timeout; other numerical launches are checked at the main prompt, and missing packages give an actionable message.
-- A Fortran compiler and ``make`` for the generated processes.
+- A Fortran compiler and ``make`` for the generated processes, and ``unzip``, which MadGraph uses to import models from the FeynRules database (for example ``import model DMsimp_s_spin1``).
 - Optional: `PyMultiNest <https://johannesbuchner.github.io/PyMultiNest/>`__ with the MultiNest library for nested-sampling scans.
 
 Further tools are installed on demand (see `Third-party packages`_ below):
 
-- Pythia 8 needs a C++ compiler, ``make`` and ``rsync``. MadDM supplies a verified ``zlib`` archive when needed.
-- `RAPIDD <https://github.com/cheekyparticle/RAPIDD_for_DM>`__, used for nuclear and electron recoils, needs Git, CMake 3.13+, a C/C++ toolchain and GNU GSL.
+- Pythia 8 needs a C++ compiler, ``make`` and ``rsync``. MadDM builds ``zlib`` 1.3.2 from a verified archive in ``HEPTools/zlib`` and links Pythia 8 against it; ``install zlib`` builds it alone.
+- `RAPIDD <https://github.com/cheekyparticle/RAPIDD_for_DM>`__, used for nuclear and electron recoils, needs CMake 3.13+, a C/C++ toolchain and GNU GSL (and Git, only to check it out in a clone made without ``--recursive``).
+  When CMake is missing or older, MadDM offers to install it with pip in a virtual environment under ``HEPTools``.
   MadDM uses an existing GSL that CMake can find, or builds GSL under ``HEPTools`` when it is missing.
   On macOS, build RAPIDD and GSL for the same architecture as the Python running MadDM.
-- With Python 3.12 or later, ``sigmav_method = reshuffling`` requires Meson and the Ninja build executable for NumPy F2PY.
+- ``sigmav_method = reshuffling`` builds a Python extension with NumPy F2PY: it needs the development headers of the Python running MadDM (``Python.h``; ``python3-dev`` on Debian/Ubuntu, ``python3-devel`` on Fedora) and, with Python 3.12 or later, Meson and the Ninja build executable.
   MadDM reuses executables on ``PATH``; they are part of the first numerical indirect-detection dependency check and of ``install py_requirements``.
+  MadDM warns when indirect detection is generated if ``Python.h`` is missing.
 
 First-time downloads require internet access.
 
@@ -86,7 +89,7 @@ The following packages can be installed with the ``install`` command at the MadD
   The secondary fluxes are included with MadDM.
 - ``install neutrino_fog`` downloads the xenon `neutrino-fog tables <https://github.com/cajohare/NeutrinoFog>`__.
   They are downloaded automatically when the direct-detection diagrams are generated (``generate`` or ``add direct_detection``).
-- ``install py_requirements`` installs ``numpy``, ``scipy``, ``matplotlib``, Meson and Ninja; ``install reweight_tools`` installs only Meson and Ninja, also in an isolated pip environment under ``HEPTools``.
+- ``install py_requirements`` installs or upgrades ``numpy``, ``scipy``, ``matplotlib`` (to the minimum versions above), Meson and Ninja; ``install reweight_tools`` installs only Meson and Ninja, also in an isolated pip environment under ``HEPTools``.
 
 Launching an analysis does not install any of these dependencies.
 
