@@ -208,3 +208,4 @@ ExpData/CR_flux/
 
 # Neutrino-fog tables (github.com/cajohare/NeutrinoFog), downloaded by `generate`/`install neutrino_fog`
 NeutrinoFog/
+NeutrinoFogElectron/

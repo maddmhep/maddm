@@ -87,7 +87,7 @@ The following packages can be installed with the ``install`` command at the MadD
 - ``install cosmixs_flux`` downloads the `CosmiXsPPPC <https://github.com/CosmiXsPPPC/CosmicRay-flux>`__ propagated fluxes.
   The first ``generate indirect_detection`` or ``add process indirect_detection`` downloads them automatically; use the command to prepare an existing process directory or to retry a failed download.
   The secondary fluxes are included with MadDM.
-- ``install neutrino_fog`` downloads the xenon `neutrino-fog tables <https://github.com/cajohare/NeutrinoFog>`__.
+- ``install neutrino_fog`` downloads the xenon `neutrino-fog tables <https://github.com/cajohare/NeutrinoFog>`__ (DM--nucleon) and the heavy-mediator DM--electron neutrino-fog tables of xenon, silicon and argon (`arXiv:2312.04303 <https://arxiv.org/abs/2312.04303>`__, from `DirectDetectionPlots <https://github.com/cajohare/DirectDetectionPlots>`__); ``generate`` downloads them with the DM--nucleon and DM--electron diagrams, ``launch`` never does.
   They are downloaded automatically when the direct-detection diagrams are generated (``generate`` or ``add direct_detection``).
 - ``install py_requirements`` installs or upgrades ``numpy``, ``scipy``, ``matplotlib`` (to the minimum versions above), Meson and Ninja; ``install reweight_tools`` installs only Meson and Ninja, also in an isolated pip environment under ``HEPTools``.
 
@@ -194,6 +194,8 @@ The cross section is also tested against the XENON10 S2-only data as reanalysed 
 It is also tested against the XENON1T S2-only data (`arXiv:1907.11485 <https://arxiv.org/abs/1907.11485>`__, data release): MadDM reports the p-value :math:`P(n \le n_{\rm obs}\,|\,s + b)` in the region of interest of the DM mass, with the published background, and the equivalent 90% CL upper limit on :math:`\bar\sigma_e`, ``Sigma_e (XENON1T)`` (excluded when the p-value is below 0.1; ``lim_sigma_e_XENON1T`` and ``pvalue_Xenon1T`` in the scan output; -1 outside the 10 MeV -- 10 GeV masses of the release).
 The p-values refer to all DM at the local density of the card.
 XENON10 and XENON1T are not the strongest constraints, but the only ones computed from the recoil spectrum of the model, so they apply to any operator (also velocity-dependent and spin couplings, light mediators); the XENONnT, DAMIC-M and DarkSide-50 limits are published curves for :math:`\bar\sigma_e` with a heavy mediator (:math:`F_{\rm DM} = 1`).
+
+As a reference (not an exclusion limit), MadDM also reports the DM--electron neutrino fog of Carew, Caddell, Maity and O'Hare (`arXiv:2312.04303 <https://arxiv.org/abs/2312.04303>`__): the :math:`n = 2` edge of the fog for a heavy mediator (:math:`F_{\rm DM} = 1`, the convention of :math:`\bar\sigma_e`) in xenon, silicon and argon, ``neutrino_fog_e_Xe``, ``neutrino_fog_e_Si``, ``neutrino_fog_e_Ar`` in ``MadDM_results.txt``, interpolated in the DM mass without extrapolation (-1 outside the tables: 5 MeV -- 1.6 GeV for xenon and argon, 0.5 MeV -- 2 GeV for silicon) and rescaled to ``rhoDM`` (the tables use the SHM; the velocity distribution of the card is not applied). The ratios ``R_fog_e_<target>`` :math:`= \bar\sigma_e/\sigma_{\rm fog}` (below the fog if < 1) are also in the scan output.
 
 The ``maddm_card`` parameter ``direct_mode`` sets what the two modules compute.
 With ``limit`` (``set limit`` at the launch prompt), MadDM computes only the cross sections and compares them with the upper limits, which is faster.

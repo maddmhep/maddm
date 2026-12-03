@@ -192,6 +192,17 @@ class MadDM_interface(master_interface.MasterCmd):
             return False
         return True
 
+    def install_neutrino_fog_electron(self):
+        """Download the DM-electron neutrino-fog tables (direct_references, arXiv:2312.04303) when the DM-electron
+        diagrams are generated: `launch` never downloads them and reports the fog as unavailable (-1) when missing."""
+        try:
+            data_install.install_neutrino_fog_electron()
+        except (data_install.DataInstallError, OSError) as error:
+            logger.warning('DM-electron neutrino-fog references unavailable: %s. DD calculations remain available; '
+                           'retry with `install neutrino_fog`.', error)
+            return False
+        return True
+
     def do_install(self, line, paths=None, additional_options=()):
         """Handle MadDM dependencies alongside the standard MG5 installers."""
 
@@ -199,7 +210,9 @@ class MadDM_interface(master_interface.MasterCmd):
         if split:
             package = split[0].lower()
             if package == 'neutrino_fog':
+                # DM-nucleon (xenon) and DM-electron (xenon, silicon, argon) tables
                 self.install_neutrino_fog()
+                self.install_neutrino_fog_electron()
                 return
             if package == 'py_requirements':
                 try:
@@ -1716,6 +1729,8 @@ class MadDM_interface(master_interface.MasterCmd):
 
         
         self._has_direct_electron = self.generate_direct_electron(excluded_particles)
+        if self._has_direct_electron:
+            self.install_neutrino_fog_electron()
 
     def generate_direct_electron(self, excluded_particles=[]):
         """User level function which performs direct detection functions        

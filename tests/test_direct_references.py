@@ -415,6 +415,85 @@ class ReferenceTests(unittest.TestCase):
                 self.assertAlmostEqual(refs.evaluate(10., root=root)['neutrino_fog_SI']/1e-42,1.)
                 self.assertFalse(list(root.glob('.neutrino-fog-*')))
 
+    @staticmethod
+    def electron_fog_root(folder):
+        root = Path(folder)
+        tables = root/refs.E_FOG_DIR/'HeavyMediator'; tables.mkdir(parents=True)
+        for target in refs.E_FOG_TARGETS:
+            # DM mass in MeV, sigma_e in cm^2 (upstream format, with its comment header)
+            (tables/('nufog_n2_%s.txt' % target)).write_text('# #See https://arxiv.org/pdf/2312.04303\n1 1e-40\n100 1e-44\n')
+        return root
+
+    def test_electron_fog_mass_in_MeV_rhoDM_and_ratio(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.electron_fog_root(folder)
+            native = refs.evaluate_electron(.01, sigma_e=2e-42, rhoDM=.3, root=root)  # 10 MeV
+            double = refs.evaluate_electron(.01, sigma_e=2e-42, rhoDM=.6, root=root)
+            for key, ratio in zip(refs.E_FOG_KEYS, refs.E_FOG_RATIO_KEYS):
+                self.assertAlmostEqual(native[key]/1e-42, 1.)
+                self.assertAlmostEqual(native[ratio], 2.)
+                self.assertAlmostEqual(double[key]/native[key], .5)
+                self.assertAlmostEqual(double[ratio], 4.)
+            self.assertEqual(native[refs.E_FOG_WARNINGS], [])
+            # outside the tables (no extrapolation) and without a prediction
+            outside = refs.evaluate_electron(1., sigma_e=1e-40, root=root)
+            self.assertTrue(all(outside[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
+            self.assertEqual(len(outside[refs.E_FOG_WARNINGS]), len(refs.E_FOG_TARGETS))
+            self.assertEqual(refs.evaluate_electron(.01, sigma_e=-1, root=root)['R_fog_e_Xe'], -1.)
+            mass, sigma = refs.electron_curves(.6, root=root)['neutrino_fog_e_Si']
+            np.testing.assert_allclose(mass, [1e-3, .1]); np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
+            lines = refs.report_electron(double, .6)
+            self.assertIn('NOT an exclusion', lines[0]); self.assertIn('rhoDM = 0.6', lines[0])
+            self.assertTrue(lines[1].startswith('neutrino_fog_e_Xe = 5.0000000000e-43'))
+            self.assertIn('R_fog_e_Ar = 4', '\n'.join(lines))
+        with tempfile.TemporaryDirectory() as folder:
+            missing = refs.evaluate_electron(.01, sigma_e=1e-40, root=folder)
+            self.assertTrue(all(missing[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
+            self.assertIn('install neutrino_fog', missing[refs.E_FOG_WARNINGS][0])
+            self.assertEqual(refs.report_electron({}), [])
+
+    def test_electron_fog_download_is_verified_atomic_and_cached(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)/'plugin'; root.mkdir()
+            def fake(cache, url, sha256):
+                cache.mkdir(parents=True, exist_ok=True)
+                name = url.rsplit('/', 1)[-1]
+                self.assertEqual(sha256, data_install.ELECTRON_FOG_FILES[name])
+                self.assertIn(data_install.ELECTRON_FOG_REVISION, url)
+                path = cache/name; path.write_text('1 1e-40\n100 1e-44\n')
+                return path
+            with patch.object(data_install, 'verified_archive', side_effect=fake) as download:
+                destination = data_install.install_neutrino_fog_electron(root)
+                data_install.install_neutrino_fog_electron(root)
+                self.assertEqual(download.call_count, len(data_install.ELECTRON_FOG_FILES))
+            self.assertIn('2312.04303', (destination/'SOURCE.txt').read_text())
+            self.assertAlmostEqual(refs.evaluate_electron(.01, root=root)['neutrino_fog_e_Xe']/1e-42, 1.)
+            self.assertFalse(list(root.glob('.neutrino-fog-electron-*')))
+            # a failed download publishes nothing
+            other = Path(folder)/'other'; other.mkdir()
+            with patch.object(data_install, 'verified_archive', side_effect=data_install.DataInstallError('SHA-256')):
+                with self.assertRaises(data_install.DataInstallError):
+                    data_install.install_neutrino_fog_electron(other)
+            self.assertFalse((other/refs.E_FOG_DIR).exists())
+
+    def test_electron_fog_is_downloaded_by_generate_and_evaluated_only_for_electron_recoil(self):
+        import ast
+        run = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
+        calls = lambda tree, name: [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                                    and isinstance(n.func, ast.Attribute) and n.func.attr == name]
+        self.assertEqual(calls(run, 'install_neutrino_fog_electron'), [])
+        evaluate = calls(run, 'evaluate_electron')
+        self.assertEqual(len(evaluate), 1)
+        blocks = [n for n in ast.walk(run) if isinstance(n, ast.If) and evaluate[0] in ast.walk(n)]
+        self.assertEqual(ast.unparse(blocks[-1].test), 'electron_recoil')
+        interface = ast.parse((refs.ROOT/'maddm_interface.py').read_text())
+        generate = next(n for n in ast.walk(interface) if isinstance(n, ast.FunctionDef) and n.name == 'generate_direct')
+        self.assertTrue(calls(generate, 'install_neutrino_fog_electron'))
+        install = next(n for n in ast.walk(interface) if isinstance(n, ast.FunctionDef) and n.name == 'do_install')
+        self.assertTrue(calls(install, 'install_neutrino_fog_electron'))
+        launch = next(n for n in ast.walk(interface) if isinstance(n, ast.FunctionDef) and n.name == 'do_launch')
+        self.assertEqual(calls(launch, 'install_neutrino_fog_electron'), [])
+
     def test_missing_mediator_contribution_preserves_gce_signal_rate(self):
         engine=gce_interface.GCEFit()
         known=[record([5,-5],3e-26)]

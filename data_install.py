@@ -509,3 +509,45 @@ def install_neutrino_fog(root=ROOT):
         (unpack/'maddm_revision.txt').write_text(NEUTRINO_FOG_REVISION+'\n')
         unpack.rename(destination)
     return destination
+
+
+# DM-electron neutrino fog (arXiv:2312.04303): the heavy-mediator tables of the RAPIDD DM-electron targets, single
+# files of the pinned upstream revision (the repository holds ~60 MB of plots), each verified by SHA-256
+ELECTRON_FOG_REVISION = '7d669ed5b9321e67c64dbbb361a9fc72af6f5f2c'
+ELECTRON_FOG_URL = ('https://raw.githubusercontent.com/cajohare/DirectDetectionPlots/%s/data/fog/Electron/'
+                    'HeavyMediator/' % ELECTRON_FOG_REVISION)
+ELECTRON_FOG_FILES = {
+    'nufog_n2_Xe.txt': '9754047b66d8ec74838c1ff93d9af934e867afbe1e51726f7bbff7f3e93c6865',
+    'nufog_n2_Si.txt': '6d97fd9ab0cb19c9ea150036bedffd8780929d376081b1349a7622f58bb581ec',
+    'nufog_n2_Ar.txt': '749c5200cdb9dcc3e135c7274484a344dd63afd33e859d2c2c00f9212ce9b176',
+}
+
+
+def install_neutrino_fog_electron(root=ROOT):
+    """Fetch the DM-electron fog tables when the DM-electron diagrams are generated, never at launch."""
+    root = Path(root)
+    destination = root/'NeutrinoFogElectron'
+    marker = destination/'maddm_revision.txt'
+    if marker.is_file() and marker.read_text().strip() == ELECTRON_FOG_REVISION and all(
+            (destination/'HeavyMediator'/name).is_file() for name in ELECTRON_FOG_FILES):
+        return destination
+    if destination.exists():
+        raise DataInstallError('Existing %s is incomplete or from another revision; preserve or move it before retrying.' % destination)
+    root.mkdir(parents=True, exist_ok=True)
+    logger.info('Downloading the DM-electron neutrino fog for DD references: '
+                'https://github.com/cajohare/DirectDetectionPlots (arXiv:2312.04303).')
+    with tempfile.TemporaryDirectory(prefix='.neutrino-fog-electron-', dir=root) as work:
+        stage = Path(work)
+        unpack = stage/'project'
+        (unpack/'HeavyMediator').mkdir(parents=True)
+        for name, sha256 in ELECTRON_FOG_FILES.items():
+            archive = verified_archive(stage/'download', ELECTRON_FOG_URL + name, sha256)
+            archive.replace(unpack/'HeavyMediator'/name)
+        (unpack/'SOURCE.txt').write_text(
+            'Neutrino fog (n = 2) for DM-electron scattering, heavy mediator (F_DM = 1), rho_0 = 0.3 GeV/cm^3.\n'
+            'Columns: DM mass [MeV], sigma_e [cm^2].\n'
+            'B. Carew, A. R. Caddell, T. N. Maity, C. A. J. O\'Hare, Phys. Rev. D 109, 083016 (2024), '
+            'arXiv:2312.04303.\n%s\n' % ELECTRON_FOG_URL)
+        (unpack/'maddm_revision.txt').write_text(ELECTRON_FOG_REVISION+'\n')
+        unpack.rename(destination)
+    return destination

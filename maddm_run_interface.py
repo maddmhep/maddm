@@ -163,6 +163,8 @@ SCAN_COLUMN_NOTES = (
                           'N_SI / (N_SI + N_SD) (-1 no signal)'),
     ('R_fog_Xe', 'R_fog_Xe: signal of the model / signal at the xenon neutrino fog on the curve of R_DD_LZ (below the '
                  'fog if < 1; a reference, not a limit; -1 unavailable)'),
+    ('R_fog_e_', 'R_fog_e_<target>: sigma_e / DM-electron neutrino fog of the target (Xe, Si, Ar; heavy mediator, '
+                 'arXiv:2312.04303; below the fog if < 1; a reference, not a limit; -1 unavailable)'),
     ('lim_sigma_e_', 'lim_sigma_e_<experiment>: 90% CL upper limit on sigma_e (-1 outside the mass range); '
                      '_rescaled: rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo '
                      'of the card (-2: no signal in the window of the experiment for this halo); XENON10, '
@@ -2636,6 +2638,10 @@ class MADDMRunCmd(cmd.CmdShell):
             self.last_results['lim_sigma_e_XENONnT_rescaled'] = self.limits.DMe_max(mdm, rescaled=True)
             for suffix, _, experiment in ExpConstraints.DME_LIMITS:
                 self.last_results['lim_sigma_e_' + suffix] = self.limits.DMe_max(mdm, experiment=experiment)
+            # DM-electron neutrino fog (heavy mediator) at the DM mass, rescaled to rhoDM, and sigma_e / fog (tables
+            # downloaded by generate, not by launch)
+            self.last_results.update(direct_references.evaluate_electron(
+                mdm, self.last_results.get('sigma_e', -1), rhoDM=self.maddm_card['rhoDM']))
             self.launch_direct_electron()
         elif self.mode['direct_electron']:
             # electron recoil skipped at this mass (auto mode): -1 placeholders keep the
@@ -2643,7 +2649,8 @@ class MADDMRunCmd(cmd.CmdShell):
             for key in ['sigma_e', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled',
                         'lim_sigma_e_XENON10', 'pvalue_Xenon10', 'lim_sigma_e_XENON1T', 'pvalue_Xenon1T',
                         self.DD_MEDIATOR_FLAG['electron']] + \
-                       ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS]:
+                       ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS] + \
+                       list(direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS):
                 self.last_results[key] = -1
 #        if self.mode['indirect'] and not self._two2twoLO:
 #            with misc.MuteLogger(names=['madevent','madgraph'],levels=[50,50]):
@@ -2785,6 +2792,8 @@ class MADDMRunCmd(cmd.CmdShell):
                     order += ['lim_sigma_e_XENON10', 'pvalue_Xenon10']
                 if __dme_use_xenon1t_pvalue__ and self.xenon_s2_results():
                     order += ['lim_sigma_e_XENON1T', 'pvalue_Xenon1T']
+                # sigma_e / DM-electron neutrino fog of each target (below the fog if < 1)
+                order += list(direct_references.E_FOG_RATIO_KEYS)
                 order.append(self.DD_MEDIATOR_FLAG['electron'])
 
 
@@ -4732,6 +4741,11 @@ class MADDMRunCmd(cmd.CmdShell):
                 if (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__) and has_s2:
                     logger.info('(**) = from the recoil spectrum of the model and the S2-only data (%d%% CL, any '
                                 'operator)' % round(100*__dme_xenon10_cl__))
+            for line in direct_references.report_electron(self.last_results, self.maddm_card['rhoDM']):
+                if line.startswith('WARNING: '):
+                    logger.warning(line[len('WARNING: '):])
+                else:
+                    logger.info(line)
             self._log_recoil_files(['dRdE_electron.dat', 'dRdne_electron_XENON10.dat', 'dRdS2_electron_XENON10.dat',
                                     'dRdS2_electron_XENON1T.dat', 'dRdt_electron.dat', 'dRdE_modul_avg_electron.dat',
                                     'dRdE_electron_Si.dat', 'dRdQ_electron_Si.dat', 'dRdE_modul_avg_electron_Si.dat'])
@@ -5297,6 +5311,9 @@ class MADDMRunCmd(cmd.CmdShell):
                 ul_DMe_1T = self.last_results.get('lim_sigma_e_XENON1T', -1)
                 out.write(form_s('Sigma_e ref. (XENON1T)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_1T) + ']') + '# XENON1T S2-only (arXiv:1907.11485), %d%% CL\n' % round(100*__dme_xenon1t_cl__))
                 out.write(form_s('Xenon1T_pvalue') + '= ' + form_s(form_n(pval1T)) + '# XENON1T S2-only (arXiv:1907.11485), all DM, excluded below %.2g\n' % (1. - __dme_xenon1t_cl__))
+            for line in direct_references.report_electron(self.last_results, self.maddm_card['rhoDM']):
+                keys = direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS
+                out.write(('' if line.startswith(keys) else '# ')+line+'\n')
             flag = self.last_results.get(self.DD_MEDIATOR_FLAG['electron'], -1)
             out.write(form_s(self.DD_MEDIATOR_FLAG['electron']) + '= ' + form_s('%d' % flag) +
                       '# heavy-mediator check, as dd_light_mediator_warning\n')
