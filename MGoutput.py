@@ -50,6 +50,54 @@ MDMDIR = os.path.dirname(os.path.realpath( __file__ ))
 pjoin = os.path.join
 logger = logging.getLogger('madgraph.maddm')
 
+
+_MACOS_RUNTIME_PATHS = r"""
+# MadDM: derive runtime paths at build time, after MadEvent sets LHAPDF
+# and bias-module flags. Use the same search order as the link command.
+maddm_empty :=
+maddm_space := $(maddm_empty) $(maddm_empty)
+maddm_comma := ,
+maddm_rpath_prefix := -Wl$(maddm_comma)-rpath$(maddm_comma)
+maddm_search_dirs = $(patsubst -L%,%,$(filter -L/%,$(subst -L$(maddm_space),-L,$(strip $(1))))) \
+                    $(dir $(filter /%.dylib,$(1)))
+maddm_rpath_dirs = $(patsubst $(maddm_rpath_prefix)%,%,$(filter $(maddm_rpath_prefix)%,$(1)))
+maddm_absolute_dirs = $(abspath $(filter /%,$(1)))
+maddm_unique_dirs = $(if $(strip $(1)),$(firstword $(1)) \
+                     $(call maddm_unique_dirs,$(filter-out $(firstword $(1)),$(1))))
+maddm_runtime_dirs = $(call maddm_unique_dirs,\
+                      $(call maddm_absolute_dirs,$(call maddm_search_dirs,$(1)) $(call maddm_rpath_dirs,$(2))))
+maddm_runtime_flags = $(addprefix $(maddm_rpath_prefix),\
+                       $(filter-out $(call maddm_absolute_dirs,$(call maddm_rpath_dirs,$(1))),\
+                         $(call maddm_runtime_dirs,$(1),$(2))))
+"""
+
+
+def add_macos_runtime_paths(path, compiler, link_variables, madloop_paths=''):
+    """Use each generated link rule's external library directories on macOS."""
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding='utf-8') as makefile:
+        original = makefile.read()
+    if 'maddm_runtime_flags =' in original:
+        return
+
+    updated = []
+    for line in original.splitlines(keepends=True):
+        recipe = line.rstrip()
+        if (recipe.startswith(f'\t$({compiler}) ') and ' -o ' in recipe
+                and ' -c ' not in recipe and not recipe.endswith('\\')):
+            flags = ' '.join(variable for variable in link_variables if variable in recipe)
+            if flags:
+                runtime_flags = f'$(call maddm_runtime_flags,{flags},{madloop_paths})'
+                line = recipe + f' $(if $(filter Darwin,$(UNAME)),{runtime_flags})\n'
+        updated.append(line)
+
+    text = ''.join(updated)
+    if text != original:
+        with open(path, 'w', encoding='utf-8') as makefile:
+            makefile.write(text.rstrip() + '\n' + _MACOS_RUNTIME_PATHS)
+
+
 class MADDMProcCharacteristic(banner_mod.ProcCharacteristic):
     
     def default_setup(self):
@@ -173,6 +221,8 @@ class ProcessExporterMadDM(export_v4.ProcessExporterFortranSA):
 
         # Copy over the full template tree to the new project directory
         shutil.copytree(pjoin(MDMDIR, 'Templates'), project_path)
+        add_macos_runtime_paths(pjoin(project_path, 'src', 'makefile'), 'fort',
+                                ('$(flags)', '$(libs)', '$(LDFLAGS)'))
 
         # Create the directory structure needed for the MG5 files
         os.mkdir(os.path.join(project_path, 'Source'))
@@ -1157,6 +1207,19 @@ class ProcessExporterIndirectD:
                 return loop_exporters.LoopInducedExporterMEGroup.__new__(ProcessExporterIndirectDLI, path, options) 
             else:
                 return export_v4.ProcessExporterFortranMEGroup.__new__(ProcessExporterIndirectDLO, path, options)
+
+    def copy_template(self, *args, **opts):
+        super().copy_template(*args, **opts)
+
+        subprocess_dir = pjoin(self.dir_path, 'SubProcesses')
+        madloop_makefile = getattr(self, 'madloop_makefile_name', None)
+        madloop_paths = '$(RPATH_LIBS)' if madloop_makefile else ''
+        add_macos_runtime_paths(pjoin(subprocess_dir, 'makefile'), 'FC',
+                                ('$(LINKLIBS)', '$(LDFLAGS)', '$(BIASDEPENDENCIES)'),
+                                madloop_paths)
+        if madloop_makefile:
+            add_macos_runtime_paths(pjoin(subprocess_dir, madloop_makefile), 'FC',
+                                    ('$(LINKLIBS)',), madloop_paths)
         
     #===========================================================================
     # link symbolic link
