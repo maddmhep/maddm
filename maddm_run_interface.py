@@ -4716,12 +4716,11 @@ class MADDMRunCmd(cmd.CmdShell):
                 print_e(self.last_results['lim_sigma_e_XENONnT'], 'XENONnT')
                 print_e(self.last_results['lim_sigma_e_XENONnT_rescaled'], 'XENONnT', '(*)')
                 # DAMIC-M (published and rescaled to the RAPIDD silicon response (*)), DarkSide-50 (published and
-                # rescaled to the halo of the card (*)): shown only in their mass range
+                # rescaled to the halo of the card (*)): always shown, NO LIMIT outside their mass range
                 for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                    if self.last_results.get('lim_sigma_e_' + suffix, -1) > 0:
-                        rescaled = suffix.endswith('_rescaled')
-                        print_e(self.last_results['lim_sigma_e_' + suffix],
-                                experiment.split(';')[0] if rescaled else experiment, '(*)' if rescaled else '')
+                    rescaled = suffix.endswith('_rescaled')
+                    print_e(self.last_results.get('lim_sigma_e_' + suffix, -1),
+                            experiment.split(';')[0] if rescaled else experiment, '(*)' if rescaled else '')
                 # XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to p-value < 1 - CL (XENON1T: -1
                 # outside the masses of its table)
                 if __dme_use_xenon10_pvalue__ and has_s2:
