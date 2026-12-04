@@ -186,10 +186,24 @@ def dd_fog_ratio(inputs, curve, fog):
     unavailable"""
     if not inputs or not curve:
         return -1.
-    seq, f = inputs['LZ']['sigma_eq'].get(curve, float('nan')), fog.get('neutrino_fog_' + curve, -1.)
+    seq, f = inputs['LZ']['sigma_eq'].get(curve, float('nan')), fog.get('SigmaN_fog_' + curve, -1.)
     if f is None or not f > 0 or seq is None or not math.isfinite(seq) or seq < 0:
         return -1.
     return seq / f
+
+
+def dd_model_columns(xsi):
+    """(labels, factors) of the model columns of the direct detection reports: Model (Thermal) = xsi * Model (All DM)
+    only for a thermal relic below the Planck value (0 < xsi < 1), else Model (All DM) alone"""
+    if xsi is not None and 0 < xsi < 1:
+        return ['Model (Thermal)', 'Model (All DM)'], [xsi, 1.]
+    return ['Model (All DM)'], [1.]
+
+
+def dd_scaled(value, factor):
+    """signal-side quantity of the model (cross section, R_DD, R_fog) times factor (xsi); 0 and the negative codes
+    (-1, -2) unchanged"""
+    return value * factor if value is not None and value > 0 else value
 
 
 def dd_rescaled_limit(sigma, R):
@@ -2306,7 +2320,7 @@ class MADDMRunCmd(cmd.CmdShell):
                 factors[key] = dme_halo_ratio(experiment, mdm, halo_path)
         return factors
 
-    # flag of the heavy-mediator check of each DD kind in the results (DDMediatorCheck bit mask)
+    # flag of the light-mediator check of each DD kind in the results (DDMediatorCheck bit mask)
     DD_MEDIATOR_FLAG = {'nucleon': 'dd_light_mediator_warning', 'electron': 'dd_e_light_mediator_warning'}
 
     def _warn_dd_once(self, key, message):
@@ -2356,12 +2370,52 @@ class MADDMRunCmd(cmd.CmdShell):
             out.append((kind, flag, invalid))
         return out
 
+    def dd_fog_screen(self, kind, columns, factors, width):
+        """neutrino fog of the current point on screen (kind: nucleon or electron): Sigma_fog and the ratios of each
+        model column (factors: xsi for Model (Thermal), 1 for Model (All DM)); the warnings of the tables last"""
+        spec, values = direct_references.FOG_REPORTS[kind], self.last_results
+        if not any(k in values for k in spec['keys']):
+            return
+        logger.info('')
+        logger.info('%s: reference boundary, NOT an exclusion limit.' % spec['title'])
+        logger.info('  Sigma_fog [cm^2] taken from %s' % spec['url'])
+        kw = max(len(k) for k in spec['keys'])
+        for key in spec['keys']:
+            logger.info('    %-*s = %.2e' % (kw, key, values.get(key, -1.)))
+        logger.info('')
+        logger.info('  Ratio = %s (below the fog if < 1; -1 means unavailable).' % spec['ratio'])
+        logger.info(('%-*s' % (width, '') + ''.join('%-22s' % c for c in columns)).rstrip())
+        for key in spec['ratios']:
+            R = values.get(key, -1.)
+            logger.info(('  %-*s' % (width - 2, key) +
+                         ''.join('%-22s' % ('%.2e' % dd_scaled(R, f)) for f in factors)).rstrip())
+        for warning in values.get(spec['warnings'], []):
+            logger.warning(warning)
+
+    def dd_fog_file(self, kind, out, form_s, form_n, columns, dd_values):
+        """neutrino fog of the current point in MadDM_results.txt (kind: nucleon or electron); columns: the model
+        columns of the ratios when they are arrays ([Model (Thermal), Model (All DM)]), else empty"""
+        spec, values = direct_references.FOG_REPORTS[kind], self.last_results
+        if not any(k in values for k in spec['keys']):
+            return
+        out.write('\n# %s: reference boundary, NOT an exclusion limit.\n' % spec['title'])
+        out.write('# Sigma_fog [cm^2] from %s\n' % spec['url'])
+        for key in spec['keys']:
+            out.write(form_s(key) + '= ' + form_n(values.get(key, -1.)) + '\n')
+        out.write('# %s = %s%s: below the fog if < 1; -1 means unavailable.\n'
+                  % (spec['ratio_name'], spec['ratio'], ' [%s]' % columns if columns else ''))
+        for key in spec['ratios']:
+            out.write(form_s(key) + '= ' + dd_values(values.get(key, -1.)) + '\n')
+        for warning in values.get(spec['warnings'], []):
+            out.write('# WARNING: ' + warning + '\n')
+
     def _log_recoil_files(self, names):
         """Tell where the recoil spectra of the current run are (direct_mode = limit_and_rates; with
         direct_modulation also the dRdt_* and dRdE_modul_avg_* files)."""
         run_dir = pjoin(self.dir_path, 'output', str(self.last_results.get('run', '')))
         found = [name for name in names if os.path.isfile(pjoin(run_dir, name))]
         if found:
+            logger.info('')
             logger.info('Recoil spectra: %s in %s' % (', '.join(found), run_dir))
 
     def direct_rates(self):
@@ -2648,6 +2702,7 @@ class MADDMRunCmd(cmd.CmdShell):
             # scan summary columns aligned when a mass scan crosses direct_electron_dm_mass_max
             for key in ['sigma_e', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled',
                         'lim_sigma_e_XENON10', 'pvalue_Xenon10', 'lim_sigma_e_XENON1T', 'pvalue_Xenon1T',
+                        'pvalue_Xenon10_thermal', 'pvalue_Xenon1T_thermal',
                         self.DD_MEDIATOR_FLAG['electron']] + \
                        ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS] + \
                        list(direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS):
@@ -2909,6 +2964,11 @@ class MADDMRunCmd(cmd.CmdShell):
         self.last_results['lim_sigma_e_XENON10'] = -1
         self.last_results['pvalue_Xenon1T'] = -1
         self.last_results['lim_sigma_e_XENON1T'] = -1
+        self.last_results['pvalue_Xenon10_thermal'] = -1
+        self.last_results['pvalue_Xenon1T_thermal'] = -1
+        # thermal p-values: the S2 signal scales as xsi (xsi = 1, the All DM p-value, unless 0 < xsi < 1)
+        xsi = self.last_results.get('xsi', 1.)
+        xsi = xsi if 0 < xsi < 1 else 1.
 
         if not (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__):
             return
@@ -2937,6 +2997,7 @@ class MADDMRunCmd(cmd.CmdShell):
             Xenon10_sig = np.asarray(self.last_results['Xenon10_signal'], dtype=float)
             Xenon10_obs = np.asarray(self.last_results['Xenon10_obs'])
             self.last_results['pvalue_Xenon10'] = float(binned_poisson_pvalue_min(Xenon10_obs, Xenon10_sig))
+            self.last_results['pvalue_Xenon10_thermal'] = float(binned_poisson_pvalue_min(Xenon10_obs, xsi * Xenon10_sig))
             # equivalent upper limit on sigma_e: the signal scales as sigma_e at fixed couplings ratios, and
             # sigma_e > lim  <=>  pvalue_Xenon10 < 1 - CL
             sigma_e = self.last_results.get('sigma_e', -1)
@@ -2953,6 +3014,8 @@ class MADDMRunCmd(cmd.CmdShell):
             if Xenon1T_obs != -1:
                 # S2-only (arXiv:1907.11485): p-value P(n <= n_obs | s + b) in the region of interest of the DM mass
                 self.last_results['pvalue_Xenon1T'] = float(poisson_pvalue(Xenon1T_obs, Xenon1T_sig + Xenon1T_bkg))
+                self.last_results['pvalue_Xenon1T_thermal'] = float(poisson_pvalue(Xenon1T_obs,
+                                                                                 xsi * Xenon1T_sig + Xenon1T_bkg))
                 # equivalent upper limit on sigma_e (signal proportional to sigma_e, known background):
                 # sigma_e > lim  <=>  pvalue_Xenon1T < 1 - CL
                 sigma_e = self.last_results.get('sigma_e', -1)
@@ -4451,8 +4514,9 @@ class MADDMRunCmd(cmd.CmdShell):
                 label = 'XLZD %s (projected)' % self.xlzd_exposure().replace('ty', ' t yr')
             else:
                 label = '%s (%s%s)' % (name, target, ', %s curve' % curve if curve else '')
+            short = 'XLZD %s' % self.xlzd_exposure().replace('ty', ' t yr') if exp == 'XLZD' else name
             verdicts.append(dict(exp=exp, label=label, R=res.get('R_DD_' + exp, -1.), curve=curve,
-                                 projection=exp == 'XLZD'))
+                                 projection=exp == 'XLZD', name=short, target=target))
         rows = [dict(n='SigmaN_' + X, key=X, sig=res.get('sigmaN_' + X, -1.),
                      lims=collections.OrderedDict((v['exp'], res.get('lim_sigmaN_%s_resc_%s' % (X, v['exp']), -1.))
                                                   for v in verdicts))
@@ -4514,7 +4578,7 @@ class MADDMRunCmd(cmd.CmdShell):
             fog = direct_references.evaluate(float(m), rhoDM=rho)
             curve = out['DD_LZ_curve']
             seq = inputs['LZ']['sigma_eq'].get(curve, float('nan')) if curve else float('nan')
-            f = fog.get('neutrino_fog_' + curve, -1.) if curve else -1.
+            f = fog.get('SigmaN_fog_' + curve, -1.) if curve else -1.
             c = curves['fog']
             c['mass'].append(float(m)); c['curve'].append(curve)
             for X in DD_MODEL_KEYS:
@@ -4558,8 +4622,8 @@ class MADDMRunCmd(cmd.CmdShell):
             add('SD', 'p', label, 'projection', 'sd_proton_xlzd_' + xlzd)
             add('SD', 'n', label, 'projection', 'sd_neutron_xlzd_' + xlzd)
         for key, (mass, sigma) in direct_references.curves(rho).items():
-            kind, nucleons = {'neutrino_fog_SI': ('SI', 'pn'), 'neutrino_fog_SD_p': ('SD', 'p'),
-                              'neutrino_fog_SD_n': ('SD', 'n')}[key]
+            kind, nucleons = {'SigmaN_fog_SI': ('SI', 'pn'), 'SigmaN_fog_SD_p': ('SD', 'p'),
+                              'SigmaN_fog_SD_n': ('SD', 'n')}[key]
             curves.append(dict(kind=kind, nucleons=nucleons, label='Xe neutrino fog', style='fog',
                                mass=mass, sigma=sigma, table_max=mass[-1]))
         data = dict(mDM=mdm, rhoDM=rho, xsi=self.last_results.get('xsi', 1.), xlzd_limits=xlzd or 'off',
@@ -4649,103 +4713,107 @@ class MADDMRunCmd(cmd.CmdShell):
             if len(skip) != 0:
                 logger.info('No contribution from processes: %s', ', '.join(skip))
 
+        # direct detection: one column per model scenario, Model (Thermal) = xsi * Model (All DM) only for 0 < xsi < 1
+        dd_cols, dd_facs = dd_model_columns(self.last_results.get('xsi', 1.))
+        dd_thermal_line = 'Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = %.2e.' % dd_facs[0]
+
+        def dd_block(value, verdict, color, width):
+            """value and verdict of one model column; the colour codes go around the padded verdict (alignment)"""
+            number = '%.2e' % value if value >= 0 else '-'
+            return '%8s  %s%-*s%s' % (number, color, width, verdict, bcolors.ENDC)
+
+        def dd_header(label, width, heads, tail):
+            """header of a table of dd_block columns (4 spaces between them, 2 before the limits of tail)"""
+            return ('%-*s' % (width, label) + ''.join('%-22s' % h for h in heads[:-1]) + '%-20s' % heads[-1] +
+                    tail).rstrip()
+
+        def dd_row(label, width, cells, tail):
+            """row of a table: label, the (value, verdict, colour) cells of the model columns, the limits"""
+            return '  %-*s' % (width - 2, label) + '    '.join(dd_block(v, t, c, 8) for v, t, c in cells) + '  ' + tail
+
         if self.mode['direct_nucleon']:
             table = self.direct_detection_table()
             self.last_results['direct_results'] = table
 
-            def colored(R, projection=False):
-                text = self.dd_verdict(R, projection)
-                color = bcolors.GRAY if R < 0 else (bcolors.FAIL if R > 1 else bcolors.OKGREEN)
-                return '%s%-24s%s' % (color, text, bcolors.ENDC)
+            logger.info('\n****** Direct detection (DM-nucleon):')
+            if len(dd_cols) > 1:
+                logger.info(dd_thermal_line)
+            # verdict of each cross section: EXCLUDED if above at least one of the rescaled limits of the current
+            # experiments, ALLOWED if below all of them (the XLZD projection never enters); none for a zero cross
+            # section or without prediction
+            current = [V['exp'] for V in table['verdicts'] if not V['projection']]
 
-            logger.info('\n****** Direct detection [cm^2]')
-            logger.info('Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit '
-                        '(excluded if R > 1)')
-            for V in table['verdicts']:
-                R = V['R']
-                line = ' {0:28}'.format(V['label'])
-                if dm_scen:
-                    th = xsi * R if R > 0 else R
-                    line += 'Thermal model/limit = {0:<9}'.format('%.2g' % th if th >= 0 else '-') + \
-                        colored(th, V['projection'])
-                line += 'model/limit = {0:<9}'.format('%.2g' % R if R >= 0 else '-') + colored(R, V['projection'])
-                if R == 0:
-                    line += ' (no sensitivity)'
-                logger.info(line)
-            head = ' {0:13}'.format('Cross section')
-            if dm_scen:
-                head += '{0:>12}'.format('Thermal')
-            head += '{0:>12}'.format('All DM')
-            for V in table['verdicts']:
-                head += '{0:>16}'.format({'LZ': 'LZ 2024 ul', 'PICO': 'PICO-60 ul', 'XLZD': 'XLZD ul'}[V['exp']])
-            logger.info('')
-            logger.info(head)
+            def nucleon_cell(sig, lims):
+                if not sig > 0:
+                    return sig, '', ''
+                limits = [lim for exp, lim in lims.items() if exp in current and lim > 0]
+                if not limits:
+                    return sig, 'NO LIMIT', bcolors.GRAY
+                if any(sig > lim for lim in limits):
+                    return sig, 'EXCLUDED', bcolors.FAIL
+                return sig, 'ALLOWED', bcolors.OKGREEN
+
+            width = 27
+            ul_heads = [{'LZ': 'LZ 2024 ul', 'PICO': 'PICO-60 ul', 'XLZD': 'XLZD ul'}[V['exp']] for V in table['verdicts']]
+            logger.info(dd_header('Cross section [cm^2]', width, dd_cols, ''.join('%13s' % h for h in ul_heads)))
             for D in table['rows']:
-                sig = D['sig']
-                line = ' {0:13}'.format(D['n'])
-                if dm_scen:
-                    line += '{0:>12}'.format(self.form_n(sig * xsi) if sig >= 0 else '-')
-                line += '{0:>12}'.format(self.form_n(sig) if sig >= 0 else '-')
-                for exp, lim in D['lims'].items():
-                    line += '{0:>16}'.format(self.dd_limit_text(lim))
-                logger.info(line)
-            logger.info('ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling '
-                        'ratios of the model: sigma / R). Cases: n/a = cross section is 0; no limit = mass outside the curve or '
-                        'no reference signal.')
+                cells = [nucleon_cell(dd_scaled(D['sig'], f), D['lims']) for f in dd_facs]
+                logger.info(dd_row(D['n'], width, cells,
+                                   ''.join('%13s' % self.dd_limit_text(lim) for lim in D['lims'].values())))
+            logger.info('')
+            logger.info('  ul: published 90% CL limits rescaled to the model:')
+            logger.info('    - n/a = cross section is 0;')
+            logger.info('    - no limit = mass outside the curve or no reference signal.')
             if 'XLZD' in [V['exp'] for V in table['verdicts']]:
-                logger.info('XLZD %s: projected sensitivity (median 90%% CL; SI arXiv:2410.17137, SD arXiv:2203.02309, '
-                            'LZ efficiency): EXCLUDED means within the XLZD reach' % self.xlzd_exposure())
-            for line in direct_references.report(self.last_results, self.maddm_card['rhoDM']):
-                if line.startswith('WARNING: '):
-                    logger.warning(line[len('WARNING: '):])
-                else:
-                    logger.info(line)
+                logger.info('  XLZD ul: projected sensitivity (%s, median 90%% CL; SI arXiv:2410.17137, SD '
+                            'arXiv:2203.02309, LZ efficiency), not used for the verdicts.'
+                            % self.xlzd_exposure().replace('ty', ' t yr'))
+            self.dd_fog_screen('nucleon', dd_cols, dd_facs, width)
             self._log_recoil_files(['dRdE_nucleon.dat', 'dRdt_nucleon.dat', 'dRdE_modul_avg_nucleon.dat'])
 
         if self.mode['direct_electron'] and (mdm <= self.maddm_card['direct_electron_dm_mass_max'] or self.maddm_card['direct_electron_mode']=='always'):
 
-            def det_message_screen(n1,n2):
-                if n2 < 0 :                 return '%s NO LIMIT %s' % (bcolors.GRAY, bcolors.ENDC)
-                elif   n1 > n2 and n2 >= 0 : return '%s EXCLUDED %s' % (bcolors.FAIL, bcolors.ENDC)
-                elif   n2 > n1            : return '%s ALLOWED  %s'  % (bcolors.OKGREEN, bcolors.ENDC) 
-                elif   n1 <= 0            : return 'No Theory Prediction'
-
-            pval_Xenon10 = self.last_results.get('pvalue_Xenon10', -1)
             # XENON10 / XENON1T S2-only results exist only with the Xenon rates (direct_mode, direct_electron_targets)
             has_s2 = 'Xenon10_signal' in self.last_results
             sigma_e = self.last_results['sigma_e']
-            logger.info('\n****** Direct detection - electron recoil [cm^2]: ')
+            width = 27
+            logger.info('\n****** Direct detection (DM-electron):')
+            if len(dd_cols) > 1:
+                logger.info(dd_thermal_line)
             if sigma_e < 0:
-                logger.info('{0:14}'.format('Sigma_e') + self.form_s('All DM = ' + self.form_n(-1)) + '   No Theory Prediction')
+                logger.info('  Sigma_e: no theory prediction')
             else:
-                def print_e(ul, exp, mark=''):
-                    self.print_ind('Sigma_e', sigma_e * xsi, sigma_e, ul, thermal=dm_scen, direc=False, exp=exp,
-                                   what_width=14, mark=mark)
-                # XENONnT as published and rescaled to the RAPIDD atomic responses and to the halo of the card (*)
-                print_e(self.last_results['lim_sigma_e_XENONnT'], 'XENONnT')
-                print_e(self.last_results['lim_sigma_e_XENONnT_rescaled'], 'XENONnT', '(*)')
-                # DAMIC-M (published and rescaled to the RAPIDD silicon response (*)), DarkSide-50 (published and
-                # rescaled to the halo of the card (*)): always shown, NO LIMIT outside their mass range
+                # XENONnT as published and rescaled to the RAPIDD atomic responses and to the halo of the card (*);
+                # DAMIC-M, DarkSide-50 (published and rescaled (*)): always shown, NO LIMIT outside their mass range;
+                # XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to p-value < 1 - CL
+                rows = [('Sigma_e_XENONnT', self.last_results['lim_sigma_e_XENONnT']),
+                        ('Sigma_e_XENONnT (*)', self.last_results['lim_sigma_e_XENONnT_rescaled'])]
                 for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                    rescaled = suffix.endswith('_rescaled')
-                    print_e(self.last_results.get('lim_sigma_e_' + suffix, -1),
-                            experiment.split(';')[0] if rescaled else experiment, '(*)' if rescaled else '')
-                # XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to p-value < 1 - CL (XENON1T: -1
-                # outside the masses of its table)
-                if __dme_use_xenon10_pvalue__ and has_s2:
-                    print_e(self.last_results.get('lim_sigma_e_XENON10', -1), 'XENON10', '(**)')
-                if __dme_use_xenon1t_pvalue__ and has_s2:
-                    print_e(self.last_results.get('lim_sigma_e_XENON1T', -1), 'XENON1T', '(**)')
-                logger.info('(*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the '
-                            'halo of the card')
-                if (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__) and has_s2:
-                    logger.info('(**) = from the recoil spectrum of the model and the S2-only data (%d%% CL, any '
-                                'operator)' % round(100*__dme_xenon10_cl__))
-            for line in direct_references.report_electron(self.last_results, self.maddm_card['rhoDM']):
-                if line.startswith('WARNING: '):
-                    logger.warning(line[len('WARNING: '):])
-                else:
-                    logger.info(line)
+                    mark = ' (*)' if suffix.endswith('_rescaled') else ''
+                    rows.append(('Sigma_e_%s%s' % (experiment.split(';')[0], mark),
+                                 self.last_results.get('lim_sigma_e_' + suffix, -1)))
+                s2_rows = [('Sigma_e_XENON%s (**)' % e, self.last_results.get('lim_sigma_e_XENON%s' % e, -1))
+                           for e, use in (('10', __dme_use_xenon10_pvalue__), ('1T', __dme_use_xenon1t_pvalue__))
+                           if use and has_s2]
+                rows += s2_rows
+                width = max([27] + [len(label) + 4 for label, _ in rows])
+                logger.info(dd_header('Cross section [cm^2]', width, dd_cols, '%12s' % 'Upper limit'))
+                for label, ul in rows:
+                    cells = []
+                    for f in dd_facs:
+                        sig = sigma_e * f
+                        if not ul > 0:
+                            cells.append((sig, 'NO LIMIT', bcolors.GRAY))
+                        elif sig > ul:
+                            cells.append((sig, 'EXCLUDED', bcolors.FAIL))
+                        else:
+                            cells.append((sig, 'ALLOWED', bcolors.OKGREEN))
+                    logger.info(dd_row(label, width, cells, '%12s' % ('%.2e' % ul if ul > 0 else 'no limit')))
+                logger.info('')
+                logger.info('  (*)  = rescaled to the RAPIDD atomic responses and to the halo of the card')
+                if s2_rows:
+                    logger.info('  (**) = from the recoil spectrum of the model and the S2-only data')
+            self.dd_fog_screen('electron', dd_cols, dd_facs, width)
             self._log_recoil_files(['dRdE_electron.dat', 'dRdne_electron_XENON10.dat', 'dRdS2_electron_XENON10.dat',
                                     'dRdS2_electron_XENON1T.dat', 'dRdt_electron.dat', 'dRdE_modul_avg_electron.dat',
                                     'dRdE_electron_Si.dat', 'dRdQ_electron_Si.dat', 'dRdE_modul_avg_electron_Si.dat'])
@@ -5240,99 +5308,110 @@ class MADDMRunCmd(cmd.CmdShell):
             for proc in [k for k in self.last_results.keys() if k.startswith('%_relic_')]:
                 out.write( form_s("%_" + proc.replace('%_relic_','')) + '= %.2f %%\n' % self.last_results[proc] )
 
+        # direct detection: [Model (Thermal), Model (All DM)] for 0 < xsi < 1, else the All DM value alone
+        dd_cols, dd_facs = dd_model_columns(self.last_results.get('xsi', 1.))
+        dd_thermal = len(dd_cols) > 1
+        dd_cols_text = ', '.join(dd_cols)
+        dd_scenario = ('# Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = %s.\n' % form_n(dd_facs[0])
+                       if dd_thermal else '# Assuming All DM.\n')
+        dd_width = 20 if dd_thermal else 11  # value column before the comments
+
+        def dd_values(value):
+            values = [form_n(dd_scaled(value, f)) for f in dd_facs]
+            return '[' + ', '.join(values) + ']' if dd_thermal else values[0]
+
+        def dd_mediator(key):
+            out.write('\n# Light-mediator check:\n# 0 ok; 1 light/massless t-channel mediator; 2 several t-channel '
+                      'mediators; 4 near-degenerate s/u-channel mediator.\n')
+            out.write(form_s(key) + '= ' + '%d' % self.last_results.get(key, -1) + '\n')
+
         if direct:
 
             out.write('\n################################################\n')
-            out.write('# Direct Detection [cm^2]                      #\n')
-            out.write('################################################\n\n')
-
+            out.write('# Direct Detection - Nuclear Recoil            #\n')
+            out.write('################################################\n')
+            out.write(dd_scenario)
             table = self.direct_detection_table()
-            xsi = self.last_results.get('xsi', 1.)
-            thermal = 0 < xsi < 1
-            out.write('# R_DD_<experiment> = expected signal of the model / signal of the published curve at its 90% CL\n'
-                      '# limit: excluded if R > 1.\n'
-                      '# -1: no limit (mass outside the curve, no reference signal); 0: no signal of the model.\n')
+            out.write('# R_DD_<experiment> = expected signal / signal at its 90% CL limit' +
+                      (': [%s].\n' % dd_cols_text if dd_thermal else '.\n'))
+            out.write('# > 1: excluded; -1: no limit (mass outside the curve, no reference signal); 0: no signal of '
+                      'the model.\n')
             for V in table['verdicts']:
-                R = V['R']
-                note = '%s: %s' % (V['label'], self.dd_verdict(R, V['projection']))
-                if thermal:
-                    th = xsi * R if R > 0 else R
-                    note += '; Thermal xsi*R = %s %s' % (form_n(th), self.dd_verdict(th, V['projection']))
+                note = V['label']
                 if V['projection']:
-                    note += ' (projected median 90% CL sensitivity, LZ efficiency)'
-                out.write(form_s('R_DD_' + V['exp']) + '= ' + form_s(form_n(R)) + '# ' + note + '\n')
-            out.write(form_s('DD_LZ_SI_fraction') + '= ' + form_s(form_n(self.last_results.get('DD_LZ_SI_fraction', -1.))) +
-                      '# fraction of the LZ signal of the model from its SI couplings, N_SI / (N_SI + N_SD)\n')
-            columns = (['Thermal'] if thermal else []) + ['All DM'] + \
-                ['%s ul' % {'LZ': 'LZ 2024', 'PICO': 'PICO-60', 'XLZD': 'XLZD'}[V['exp']] for V in table['verdicts']]
-            out.write('# Cross sections of the model [cm^2] and the published limits rescaled to the model (sigma / R):\n'
-                      '# [%s]; -1: no limit or no prediction, -2: n/a (zero cross section) or no sensitivity (R = 0).\n'
-                      '# PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation); reference model of the\n'
-                      '# limit: one-body NREFT of Fitzpatrick et al. with the PICO-60 halo, as in the published analysis.\n'
-                      % ', '.join(columns))
+                    note += ', projected median 90% CL sensitivity, LZ efficiency'
+                out.write(form_s('R_DD_' + V['exp']) + '= ' + '%-*s' % (dd_width, dd_values(V['R'])) + ' # ' + note + '\n')
+            out.write(form_s('DD_LZ_SI_fraction') + '= ' +
+                      '%-*s' % (dd_width, form_n(self.last_results.get('DD_LZ_SI_fraction', -1.))) +
+                      ' # Fraction of the LZ signal of the model from its SI couplings, N_SI / (N_SI + N_SD)\n')
+            uls = ['%s ul' % {'LZ': 'LZ 2024', 'PICO': 'PICO-60', 'XLZD': 'XLZD'}[V['exp']] for V in table['verdicts']]
+            out.write('\n# Cross sections of the model [cm^2] and the published limits rescaled to the model (sigma / R_DD):\n'
+                      '# [%s]\n'
+                      '# -1: no limit or no prediction; -2: n/a (zero cross section) or no sensitivity (R_DD = 0).\n'
+                      % ', '.join(dd_cols + uls))
             for D in table['rows']:
-                values = ([D['sig'] * xsi if D['sig'] >= 0 else -1.] if thermal else []) + [D['sig']] + \
-                    list(D['lims'].values())
+                values = [dd_scaled(D['sig'], f) for f in dd_facs] + list(D['lims'].values())
                 out.write(form_s(D['n']) + '= [' + ', '.join(form_n(v) for v in values) + ']\n')
-            for line in direct_references.report(self.last_results, self.maddm_card['rhoDM']):
-                out.write(('' if line.startswith(direct_references.FOG_KEYS + ('R_fog_Xe',)) else '# ')+line+'\n')
-            flag = self.last_results.get(self.DD_MEDIATOR_FLAG['nucleon'], -1)
-            out.write(form_s(self.DD_MEDIATOR_FLAG['nucleon']) + '= ' + form_s('%d' % flag) +
-                      '# heavy-mediator check: 0 ok; bits 1 light/massless t-channel mediator, 2 several t-channel '
-                      'mediators, 4 near-degenerate s/u-channel mediator\n')
+            self.dd_fog_file('nucleon', out, form_s, form_n, dd_cols_text if dd_thermal else '', dd_values)
+            dd_mediator(self.DD_MEDIATOR_FLAG['nucleon'])
 
         if direct_electron and (mdm <= self.maddm_card['direct_electron_dm_mass_max'] or self.maddm_card['direct_electron_mode']=='always'):
 
-            
             out.write('\n################################################\n')
-            out.write('# Direct Detection - Electronic Recoil [cm^2]  #\n')
-            out.write('################################################\n\n')
-
+            out.write('# Direct Detection - Electron Recoil           #\n')
+            out.write('################################################\n')
+            out.write(dd_scenario)
             cross_DMe = self.last_results['sigma_e']
-            pval10 = self.last_results.get('pvalue_Xenon10', -1)
-            pval1T = self.last_results.get('pvalue_Xenon1T', -1)
-            ul_DMe = self.last_results['lim_sigma_e_XENONnT']
-            out.write(form_s('Sigma_e ref. (XENONnT)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe) + ']') + '# XENONnT\n')
-            ul_DMe_rescaled = self.last_results['lim_sigma_e_XENONnT_rescaled']
-            out.write(form_s('Sigma_e ref. (XENONnT, rescaled)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_rescaled) + ']') + '# XENONnT rescaled to the RAPIDD atomic responses and to the halo of the card\n')
-            for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                ul = self.last_results.get('lim_sigma_e_' + suffix, -1)
-                note = {'DAMICM_rescaled': 'DAMIC-M rescaled to the RAPIDD silicon response (QCDark2) and to the halo '
-                                           'of the card',
-                        'DS50_rescaled': 'DarkSide-50 rescaled to the halo of the card'}.get(
-                            suffix, '%s, published' % experiment)
-                out.write(form_s('Sigma_e ref. (%s)' % experiment) + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul) + ']') + '# %s\n' % note)
             has_s2 = 'Xenon10_signal' in self.last_results  # Xenon rates computed
-            if __dme_use_xenon10_pvalue__ and has_s2:
-                ul_DMe_10 = self.last_results.get('lim_sigma_e_XENON10', -1)
-                out.write(form_s('Sigma_e ref. (XENON10)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_10) + ']') + '# XENON10 S2-only (arXiv:1703.00910), %d%% CL\n' % round(100*__dme_xenon10_cl__))
-                out.write(form_s('Xenon10_pvalue') + '= ' + form_s(form_n(pval10)) + '# all DM, most constraining S2 bin\n')
-            if __dme_use_xenon1t_pvalue__ and has_s2:
-                ul_DMe_1T = self.last_results.get('lim_sigma_e_XENON1T', -1)
-                out.write(form_s('Sigma_e ref. (XENON1T)') + '= ' + form_s('['+ form_n(cross_DMe) + ',' + form_n(ul_DMe_1T) + ']') + '# XENON1T S2-only (arXiv:1907.11485), %d%% CL\n' % round(100*__dme_xenon1t_cl__))
-                out.write(form_s('Xenon1T_pvalue') + '= ' + form_s(form_n(pval1T)) + '# XENON1T S2-only (arXiv:1907.11485), all DM, excluded below %.2g\n' % (1. - __dme_xenon1t_cl__))
-            for line in direct_references.report_electron(self.last_results, self.maddm_card['rhoDM']):
-                keys = direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS
-                out.write(('' if line.startswith(keys) else '# ')+line+'\n')
-            flag = self.last_results.get(self.DD_MEDIATOR_FLAG['electron'], -1)
-            out.write(form_s(self.DD_MEDIATOR_FLAG['electron']) + '= ' + form_s('%d' % flag) +
-                      '# heavy-mediator check, as dd_light_mediator_warning\n')
-        
+            s2 = [(e, use) for e, use in (('10', __dme_use_xenon10_pvalue__), ('1T', __dme_use_xenon1t_pvalue__))
+                  if use and has_s2]
+            out.write('# Cross sections of the model and 90%% CL upper limits [cm^2]: [%s, Upper limit]\n' % dd_cols_text)
+            out.write('# -1: no limit (mass outside the range) or no prediction; -2: no signal in the window of the '
+                      'experiment for this halo.\n')
+            out.write('# (*)  rescaled to the RAPIDD atomic responses and to the halo of the card\n')
+            if s2:
+                out.write('# (**) from the recoil spectrum of the model and the S2-only data\n')
+            rows = [('Sigma_e_XENONnT', 'XENONnT', ''), ('Sigma_e_XENONnT_resc', 'XENONnT_rescaled', '(*)')]
+            for suffix, _, experiment in ExpConstraints.DME_LIMITS:
+                rescaled = suffix.endswith('_rescaled')
+                rows.append(('Sigma_e_%s%s' % (experiment.split(';')[0], '_resc' if rescaled else ''), suffix,
+                             '(*)' if rescaled else ''))
+            rows += [('Sigma_e_XENON%s' % e, 'XENON%s' % e, '(**)') for e, _ in s2]
+            entries = []
+            for key, suffix, mark in rows:
+                values = [dd_scaled(cross_DMe, f) for f in dd_facs] + [self.last_results.get('lim_sigma_e_' + suffix, -1)]
+                entries.append((form_s(key) + '= [' + ', '.join(form_n(v) for v in values) + ']', mark))
+            mark_width = max(len(e) for e, _ in entries) + 1
+            for entry, mark in entries:
+                out.write(('%-*s# %s' % (mark_width, entry, mark) if mark else entry) + '\n')
+            if s2:
+                cls = {'10': __dme_xenon10_cl__, '1T': __dme_xenon1t_cl__}
+                same = len(set(cls[e] for e, _ in s2)) == 1
+                out.write('\n# p-values from the binned S2-only data%s%s\n'
+                          % (' (excluded if < %.2g)' % (1. - cls[s2[0][0]]) if same else '',
+                             ': [%s]' % dd_cols_text if dd_thermal else ''))
+                for e, _ in s2:
+                    values = [self.last_results.get('pvalue_Xenon%s_thermal' % e, -1)] if dd_thermal else []
+                    values.append(self.last_results.get('pvalue_Xenon%s' % e, -1))
+                    text = '[' + ', '.join(form_n(v) for v in values) + ']' if dd_thermal else form_n(values[0])
+                    out.write(form_s('Xenon%s_pvalue' % e) + '= ' + text +
+                              ('' if same else ' # excluded if < %.2g' % (1. - cls[e])) + '\n')
+            self.dd_fog_file('electron', out, form_s, form_n, dd_cols_text if dd_thermal else '', dd_values)
+            dd_mediator(self.DD_MEDIATOR_FLAG['electron'])
 
         if indirect or spectral:      
 
             dwarfs_enabled = pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True)
-            if indirect:
-                out.write('Fermi_status = %s\n' % self.last_results.get('Fermi_status', 'not_evaluated'))
-                if self.last_results.get('ID_all_bounds_disabled'):
-                    out.write('# WARNING: '+INDIRECT_BOUNDS_OFF_WARNING+'\n')
-
             sigmav_meth = self.maddm_card['sigmav_method'] # method actually used
             method = self.maddm_card['indirect_flux_source_method']
             
             out.write('\n################################################\n')
             out.write('# Indirect Detection                           #\n')
             out.write('################################################\n')
+            if indirect:
+                out.write('Fermi_status = %s\n' % self.last_results.get('Fermi_status', 'not_evaluated'))
+                if self.last_results.get('ID_all_bounds_disabled'):
+                    out.write('# WARNING: '+INDIRECT_BOUNDS_OFF_WARNING+'\n')
 
             if dwarfs_enabled or spectral:
                 out.write('# Results in brackets display [prediction, upper limit]\n\n')

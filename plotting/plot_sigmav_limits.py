@@ -252,9 +252,9 @@ def dd_channels(cols):
 def fog_predictions(cols):
     """(neutrino-fog column, prediction compared with it, label): the equivalent cross sections when available"""
     eq = any('sigmaN_' + key in cols for key, _ in DD_EQ)
-    return [('neutrino_fog_SI', 'sigmaN_SI_eq' if eq else 'sigmaN_SI_p', 'Xe neutrino fog; SI' + ('' if eq else ' (equal p/n)')),
-            ('neutrino_fog_SD_p', 'sigmaN_SD_p_eq' if eq else 'sigmaN_SD_p', 'Xe neutrino fog; SD proton'),
-            ('neutrino_fog_SD_n', 'sigmaN_SD_n_eq' if eq else 'sigmaN_SD_n', 'Xe neutrino fog; SD neutron')]
+    return [('SigmaN_fog_SI', 'sigmaN_SI_eq' if eq else 'sigmaN_SI_p', 'Xe neutrino fog; SI' + ('' if eq else ' (equal p/n)')),
+            ('SigmaN_fog_SD_p', 'sigmaN_SD_p_eq' if eq else 'sigmaN_SD_p', 'Xe neutrino fog; SD proton'),
+            ('SigmaN_fog_SD_n', 'sigmaN_SD_n_eq' if eq else 'sigmaN_SD_n', 'Xe neutrino fog; SD neutron')]
 
 
 def electron_label(key):
@@ -562,7 +562,7 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
                                 label=r'GCE fixed-mass $\Delta\chi^2=1$')
         style_axes(ax, xlabel, ylabel)
         ax.set_title(title+('\n'+context if context else ''))
-        if kind in ('dd_comparison', 'dd_ratios') and any(key.startswith(('neutrino_fog_', 'R_fog')) for key, *_ in entries):
+        if kind in ('dd_comparison', 'dd_ratios') and any(key.startswith(('SigmaN_fog_', 'R_fog')) for key, *_ in entries):
             fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
         ax.legend(frameon=False, fontsize=9, ncol=2 if len(entries) > 5 else 1)
@@ -633,9 +633,9 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
         for key, limit_label in limits:
             dd_curves.append((key, limit_label, {'color':color, 'ls':':' if 'XLZD' in key else '--'}))
     fog_curves = [(key, label, {'ls': ':'}) for key, label in (
-        ('neutrino_fog_SI', 'Xe neutrino fog; SI'),
-        ('neutrino_fog_SD_p', 'Xe neutrino fog; SD proton'),
-        ('neutrino_fog_SD_n', 'Xe neutrino fog; SD neutron'))]
+        ('SigmaN_fog_SI', 'Xe neutrino fog; SI'),
+        ('SigmaN_fog_SD_p', 'Xe neutrino fog; SD proton'),
+        ('SigmaN_fog_SD_n', 'Xe neutrino fog; SD neutron'))]
     manifest['direct_reference_sources'] = {
         'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM',
         'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; NOT an exclusion'}

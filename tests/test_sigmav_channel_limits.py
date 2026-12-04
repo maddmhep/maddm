@@ -86,6 +86,9 @@ ENV = dict(direct_references=direct_references, halo_model=halo_model, cr_earth=
 for name in ('ExpConstraints', 'StrProcess'):
     node = next(x for x in TREE.body if isinstance(x, ast.ClassDef) and x.name == name)
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
+for name in ('dd_model_columns', 'dd_scaled'):
+    node = next(x for x in TREE.body if isinstance(x, ast.FunctionDef) and x.name == name)
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 
 METHODS = ('_read_fortran_indirect_record', '_check_inclusive_rates', '_update_indirect_totals',
            'launch_indirect', 'launch_indirect_computations', 'calculate_fermi_limits',

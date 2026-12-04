@@ -40,12 +40,9 @@ class ReferenceTests(unittest.TestCase):
             for key in refs.FOG_KEYS:
                 self.assertAlmostEqual(native[key]/1e-42, 1.)
                 self.assertAlmostEqual(double[key]/native[key], .5)
-            self.assertEqual(refs.evaluate(1e3, rhoDM=.6, root=root)['neutrino_fog_SI'], -1.)
-            mass, sigma = refs.curves(.6, root=root)['neutrino_fog_SD_n']
+            self.assertEqual(refs.evaluate(1e3, rhoDM=.6, root=root)['SigmaN_fog_SI'], -1.)
+            mass, sigma = refs.curves(.6, root=root)['SigmaN_fog_SD_n']
             np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
-            lines = refs.report(double, .6)
-            self.assertIn('NOT an exclusion', lines[0])
-            self.assertIn('rhoDM = 0.6', lines[1])
         with tempfile.TemporaryDirectory() as folder:
             missing = refs.evaluate(10., rhoDM=.3, root=folder)
             self.assertTrue(all(missing[key] == -1. for key in refs.FOG_KEYS))
@@ -205,7 +202,7 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(out['R_DD_LZ'], -1.); self.assertEqual(out['DD_LZ_curve_code'], -1)
         self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -1.)
         # neutrino fog on the curve of R_LZ: sigma_eq / fog; -1 without inputs, curve or fog
-        fog = {'neutrino_fog_SI': 1e-48, 'neutrino_fog_SD_n': -1.}
+        fog = {'SigmaN_fog_SI': 1e-48, 'SigmaN_fog_SD_n': -1.}
         self.assertAlmostEqual(s['dd_fog_ratio'](inputs, 'SI', fog), 20.)
         self.assertEqual(s['dd_fog_ratio'](inputs, 'SD_n', fog), -1.)
         self.assertEqual(s['dd_fog_ratio'](None, 'SI', fog), -1.)
@@ -365,7 +362,7 @@ class ReferenceTests(unittest.TestCase):
             f = resc['fog']
             i = int(np.argmin(np.abs(np.array(f['mass']) - 10.)))
             self.assertAlmostEqual(f['sigma']['SI_p'][i] / (refs.evaluate(f['mass'][i], rhoDM=.6, root=root)
-                                                            ['neutrino_fog_SI'] * 1e-47/2e-47), 1., places=8)
+                                                            ['SigmaN_fog_SI'] * 1e-47/2e-47), 1., places=8)
             # the four model points against the rescaled curves, also without the published curves
             from plotting import signal_plots
             self.assertTrue(signal_plots.dd_limits_plot(dict(data, curves=[]), str(out/'only_rescaled.pdf')))
@@ -412,7 +409,7 @@ class ReferenceTests(unittest.TestCase):
                 data_install.install_neutrino_fog(root)
                 self.assertEqual(download.call_count,1)
                 self.assertTrue((destination/'LICENSE').is_file())
-                self.assertAlmostEqual(refs.evaluate(10., root=root)['neutrino_fog_SI']/1e-42,1.)
+                self.assertAlmostEqual(refs.evaluate(10., root=root)['SigmaN_fog_SI']/1e-42,1.)
                 self.assertFalse(list(root.glob('.neutrino-fog-*')))
 
     @staticmethod
@@ -440,17 +437,12 @@ class ReferenceTests(unittest.TestCase):
             self.assertTrue(all(outside[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
             self.assertEqual(len(outside[refs.E_FOG_WARNINGS]), len(refs.E_FOG_TARGETS))
             self.assertEqual(refs.evaluate_electron(.01, sigma_e=-1, root=root)['R_fog_e_Xe'], -1.)
-            mass, sigma = refs.electron_curves(.6, root=root)['neutrino_fog_e_Si']
+            mass, sigma = refs.electron_curves(.6, root=root)['Sigma_e_fog_Si']
             np.testing.assert_allclose(mass, [1e-3, .1]); np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
-            lines = refs.report_electron(double, .6)
-            self.assertIn('NOT an exclusion', lines[0]); self.assertIn('rhoDM = 0.6', lines[0])
-            self.assertTrue(lines[1].startswith('neutrino_fog_e_Xe = 5.0000000000e-43'))
-            self.assertIn('R_fog_e_Ar = 4', '\n'.join(lines))
         with tempfile.TemporaryDirectory() as folder:
             missing = refs.evaluate_electron(.01, sigma_e=1e-40, root=folder)
             self.assertTrue(all(missing[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
             self.assertIn('install neutrino_fog', missing[refs.E_FOG_WARNINGS][0])
-            self.assertEqual(refs.report_electron({}), [])
 
     def test_electron_fog_download_is_verified_atomic_and_cached(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -467,7 +459,7 @@ class ReferenceTests(unittest.TestCase):
                 data_install.install_neutrino_fog_electron(root)
                 self.assertEqual(download.call_count, len(data_install.ELECTRON_FOG_FILES))
             self.assertIn('2312.04303', (destination/'SOURCE.txt').read_text())
-            self.assertAlmostEqual(refs.evaluate_electron(.01, root=root)['neutrino_fog_e_Xe']/1e-42, 1.)
+            self.assertAlmostEqual(refs.evaluate_electron(.01, root=root)['Sigma_e_fog_Xe']/1e-42, 1.)
             self.assertFalse(list(root.glob('.neutrino-fog-electron-*')))
             # a failed download publishes nothing
             other = Path(folder)/'other'; other.mkdir()
@@ -513,14 +505,14 @@ class ReferenceTests(unittest.TestCase):
             cols={'run':np.array(['a','b','c']),'mass#1':np.array([10.,50.,100.]),
                   'sigmaN_SI_p':np.full(3,1e-45),'lim_sigmaN_SI_p':np.full(3,1e-46),
                   'lim_sigmaN_SI_p_XLZD':np.full(3,1e-49),
-                  'neutrino_fog_SI':np.full(3,1e-50)}
+                  'SigmaN_fog_SI':np.full(3,1e-50)}
             result=SUMMARY.generate(cols,root,'reference')
-            self.assertIn('neutrino_fog_SI',result['plots']['dd_comparison']['columns'])
+            self.assertIn('SigmaN_fog_SI',result['plots']['dd_comparison']['columns'])
             self.assertIn('lim_sigmaN_SI_p_XLZD',result['plots']['dd_limits']['columns'])
             self.assertEqual(SUMMARY.dd_label('SI','p','_XLZD'),'XLZD (projected); SI proton')
             path=root/'scan.txt';scan_file(path,cols)
             curves,meta=COUPLING.generate(path,coupling=.1)
-            self.assertIn('neutrino_fog_SI',curves)
+            self.assertIn('SigmaN_fog_SI',curves)
             self.assertEqual(meta['envelope_inputs'],['SI_p'])
             np.testing.assert_allclose(curves['upper_envelope'],.1*(.1**.25))
 
@@ -627,3 +619,143 @@ class PartialTemplateTests(unittest.TestCase):
         h.dNdE_dPhidE('gammas')
         np.testing.assert_array_equal(differential,h.Spectra.flux_earth['gammas']['dPhidE'])
         self.assertEqual(integrated,h.Phi('gammas'))
+
+
+class DirectReportTests(unittest.TestCase):
+    """Direct detection on screen and in MadDM_results.txt: Model (Thermal) = xsi * Model (All DM) columns only for
+    0 < xsi < 1, verdicts next to each value, neutrino fog of both kinds with their ratios per column."""
+    NAMES = ('direct_detection_table', 'dd_verdict', 'dd_limit_text', 'dd_fog_screen', 'dd_fog_file',
+             '_log_recoil_files', 'xlzd_exposure', 'dd_experiments')
+
+    def harness(self, directory, xsi):
+        import ast
+        from test_sigmav_channel_limits import ENV, Harness, RUN, SOURCE, TREE
+        for node in TREE.body:
+            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_EXPERIMENTS', 'DD_MODEL_KEYS', '__dme_'))
+                                                    for t in node.targets):
+                exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
+        for node in RUN.body:
+            if isinstance(node, ast.FunctionDef) and node.name in self.NAMES:
+                exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
+        H = type('DirectHarness', (Harness,), {n: ENV[n] for n in self.NAMES})
+        H.DD_MEDIATOR_FLAG = {'nucleon': 'dd_light_mediator_warning', 'electron': 'dd_e_light_mediator_warning'}
+        h = H(directory)
+        h.mode.update(indirect=False, direct_nucleon=True, direct_electron=True)
+        h.maddm_card.update(xlzd_limits='off', direct_electron_dm_mass_max=1., direct_electron_mode='always')
+        res = h.last_results
+        res.update(xsi=xsi, sigmaN_SI_p=5.13e-41, sigmaN_SI_n=5.14e-41, sigmaN_SD_p=0., sigmaN_SD_n=0.,
+                   R_DD_LZ=7.82e5, DD_LZ_curve='SI', R_DD_PICO=600., DD_PICO_curve='SD_p', DD_LZ_SI_fraction=1.,
+                   R_fog_Xe=1.17e7, SigmaN_fog_SI=4.33e-48, SigmaN_fog_SD_p=1.95e-40, SigmaN_fog_SD_n=1.06e-42,
+                   DD_reference_warnings=[], dd_light_mediator_warning=0, dd_e_light_mediator_warning=0,
+                   sigma_e=2.02e-48, lim_sigma_e_XENONnT=1.54e-41, lim_sigma_e_XENONnT_rescaled=3.01e-41,
+                   lim_sigma_e_DAMICM=1.59e-37, lim_sigma_e_DAMICM_rescaled=2.02e-37, lim_sigma_e_DS50=-1,
+                   lim_sigma_e_DS50_rescaled=-2, lim_sigma_e_XENON10=4.73e-38, lim_sigma_e_XENON1T=3.04e-40,
+                   pvalue_Xenon10=.5, pvalue_Xenon10_thermal=.8, pvalue_Xenon1T=.4, pvalue_Xenon1T_thermal=.7,
+                   Xenon10_signal=[1.], Sigma_e_fog_Xe=1.2e-44, Sigma_e_fog_Si=3.4e-45, Sigma_e_fog_Ar=-1.,
+                   R_fog_e_Xe=2.02e-48/1.2e-44, R_fog_e_Si=2.02e-48/3.4e-45, R_fog_e_Ar=-1.,
+                   DMe_reference_warnings=['DM mass outside the Sigma_e_fog_Ar table; no extrapolation.'])
+        for X in ('SI_p', 'SI_n', 'SD_p', 'SD_n'):
+            for e, lim in (('LZ', 6.56e-47), ('PICO', 8.55e-44)):
+                res['lim_sigmaN_%s_resc_%s' % (X, e)] = lim if X.startswith('SI') else -2.
+        return h
+
+    def outputs(self, xsi):
+        with tempfile.TemporaryDirectory() as directory:
+            h = self.harness(directory, xsi)
+            (Path(directory)/'output'/'run_01').mkdir(parents=True, exist_ok=True)
+            with self.assertLogs('sigmav_test', level='INFO') as logs:
+                h.print_results()
+            h.save_summary_single(direct=True, direct_electron=True)
+            text = (Path(directory)/'output'/'run_01'/'MadDM_results.txt').read_text()
+        self.warnings = [r.getMessage() for r in logs.records if r.levelname == 'WARNING']
+        return [r.getMessage() for r in logs.records], text
+
+    def test_thermal_columns(self):
+        screen, text = self.outputs(.31)
+        joined = '\n'.join(screen)
+        self.assertIn('Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = 3.10e-01.', joined)
+        self.assertNotIn('R_DD', joined.split('ul: published')[0])  # verdicts next to the cross sections only
+        header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'LZ 2024 ul' in l)
+        row = next(l for l in screen if l.lstrip().startswith('SigmaN_SI_p'))
+        self.assertEqual(row.split(), ['SigmaN_SI_p', '1.59e-41', 'EXCLUDED', '5.13e-41', 'EXCLUDED', '6.56e-47',
+                                       '8.55e-44'])
+        self.assertEqual(len(header), len(row))  # right-aligned limits under their headers
+        self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SD_p')).split(),
+                         ['SigmaN_SD_p', '0.00e+00', '0.00e+00', 'n/a', 'n/a'])  # no verdict for a zero cross section
+        row = next(l for l in screen if l.lstrip().startswith('R_fog_Xe'))
+        self.assertEqual(row.split(), ['R_fog_Xe', '3.63e+06', '1.17e+07'])
+        self.assertIn('    SigmaN_fog_SD_p = 1.95e-40', screen)
+        header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'Upper limit' in l)
+        rows = [l for l in screen if l.lstrip().startswith('Sigma_e_')]
+        self.assertEqual([r.split()[0] for r in rows if '=' not in r],
+                         ['Sigma_e_XENONnT', 'Sigma_e_XENONnT', 'Sigma_e_DAMIC-M', 'Sigma_e_DAMIC-M',
+                          'Sigma_e_DarkSide-50', 'Sigma_e_DarkSide-50', 'Sigma_e_XENON10', 'Sigma_e_XENON1T'])
+        self.assertTrue(all(len(r) == len(header) for r in rows if '=' not in r))
+        self.assertEqual(rows[0].split(), ['Sigma_e_XENONnT', '6.26e-49', 'ALLOWED', '2.02e-48', 'ALLOWED', '1.54e-41'])
+        self.assertEqual(rows[4].split()[-5:], ['2.02e-48', 'NO', 'LIMIT', 'no', 'limit'])
+        self.assertTrue(rows[5].endswith('no limit'))
+        self.assertEqual(next(l for l in screen if l.lstrip().startswith('R_fog_e_Ar')).split(),
+                         ['R_fog_e_Ar', '-1.00e+00', '-1.00e+00'])
+        self.assertIn('  (**) = from the recoil spectrum of the model and the S2-only data', screen)
+        self.assertEqual(self.warnings, ['DM mass outside the Sigma_e_fog_Ar table; no extrapolation.'])
+        start = next(i for i, l in enumerate(screen) if 'Direct detection (DM-nucleon)' in l)
+        self.assertFalse([l for l in screen[start:] if l != l.rstrip()])  # no trailing spaces
+
+        self.assertIn('# Direct Detection - Nuclear Recoil', text)
+        self.assertIn('# Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = 3.10e-01.', text)
+        self.assertIn('R_DD_LZ                       = [2.42e+05, 7.82e+05] # LZ 2024 (Xe, SI curve)\n', text)
+        self.assertNotIn('EXCLUDED', text)
+        self.assertIn('# [Model (Thermal), Model (All DM), LZ 2024 ul, PICO-60 ul]', text)
+        self.assertIn('SigmaN_SD_p                   = [0.00e+00, 0.00e+00, -2.00e+00, -2.00e+00]', text)
+        self.assertIn('SigmaN_fog_SI                 = 4.33e-48', text)
+        self.assertIn('R_fog_Xe                      = [3.63e+06, 1.17e+07]', text)
+        self.assertIn('# Light-mediator check:', text)
+        self.assertIn('# Direct Detection - Electron Recoil', text)
+        self.assertIn('Sigma_e_XENONnT_resc          = [6.26e-49, 2.02e-48, 3.01e-41]  # (*)', text)  # aligned marks
+        self.assertIn('Sigma_e_DarkSide-50_resc      = [6.26e-49, 2.02e-48, -2.00e+00] # (*)', text)
+        self.assertIn('Xenon10_pvalue                = [8.00e-01, 5.00e-01]', text)
+        self.assertIn('Xenon1T_pvalue                = [7.00e-01, 4.00e-01]', text)
+        self.assertIn('Sigma_e_fog_Si                = 3.40e-45', text)
+        self.assertIn('R_fog_e_Si                    = [1.84e-04, 5.94e-04]', text)
+        self.assertIn('# WARNING: DM mass outside the Sigma_e_fog_Ar table; no extrapolation.', text)
+        self.assertNotIn('neutrino_fog', text)
+
+    def test_all_dm_has_no_thermal_column(self):
+        for xsi in (1., 1.7):
+            screen, text = self.outputs(xsi)
+            joined = '\n'.join(screen)
+            self.assertNotIn('Thermal', joined)
+            self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SI_n')).split(),
+                             ['SigmaN_SI_n', '5.14e-41', 'EXCLUDED', '6.56e-47', '8.55e-44'])
+            self.assertEqual([l for l in screen if l.lstrip().startswith('Sigma_e_XENONnT')][0].split(),
+                             ['Sigma_e_XENONnT', '2.02e-48', 'ALLOWED', '1.54e-41'])
+            self.assertIn('# Assuming All DM.', text)
+            self.assertNotIn('Thermal', text)
+            self.assertIn('R_DD_PICO                     = 6.00e+02    # PICO-60 (F, SD_p curve)\n', text)
+            self.assertIn('Xenon10_pvalue                = 5.00e-01', text)
+            self.assertIn('R_fog_e_Xe                    = 1.68e-04', text)
+
+    def test_verdict_below_all_current_limits_and_never_from_xlzd(self):
+        """ALLOWED below the rescaled limits of LZ and PICO-60, EXCLUDED above at least one; the XLZD projection is
+        shown but never enters the verdict"""
+        with tempfile.TemporaryDirectory() as directory:
+            h = self.harness(directory, .5)
+            h.maddm_card['xlzd_limits'] = '200ty'
+            res = h.last_results
+            res.update(sigmaN_SI_p=1e-46, R_DD_XLZD=3., DD_XLZD_curve='SI', lim_sigmaN_SI_p_resc_LZ=1.5e-46,
+                       lim_sigmaN_SI_p_resc_PICO=1e-44, lim_sigmaN_SI_p_resc_XLZD=1e-48)
+            with self.assertLogs('sigmav_test', level='INFO') as logs:
+                h.print_results()
+        screen = [r.getMessage() for r in logs.records]
+        # thermal 5e-47 and all DM 1e-46 below LZ (1.5e-46) and PICO-60, above XLZD
+        self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SI_p')).split()[1:5],
+                         ['5.00e-47', 'ALLOWED', '1.00e-46', 'ALLOWED'])
+        self.assertTrue(any('not used for the verdicts' in l for l in screen))
+        res['lim_sigmaN_SI_p_resc_LZ'] = 7e-47  # between the thermal and the all-DM cross section
+        with tempfile.TemporaryDirectory() as directory:
+            h.dir_path = directory
+            with self.assertLogs('sigmav_test', level='INFO') as logs:
+                h.print_results()
+        row = next(r.getMessage() for r in logs.records if r.getMessage().lstrip().startswith('SigmaN_SI_p'))
+        self.assertEqual(row.split()[1:5], ['5.00e-47', 'ALLOWED', '1.00e-46', 'EXCLUDED'])
+

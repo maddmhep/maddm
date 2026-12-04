@@ -108,39 +108,45 @@ After running the above commands, the output will look like:
     INFO: MadDM Results
     INFO: Local Galactic halo (SHM): rho = 0.3 GeV/cm^3, vMP = 238 km/s, vescape = 544 km/s
     INFO:
-    ****** Direct detection [cm^2]
-    INFO: Verdicts: R = expected signal of the model / signal of the published curve at its 90% CL limit (excluded if R > 1; RAPIDD chiral EFT, p-n interference and two-body currents included)
-    INFO:  LZ 2024 (Xe, SI curve)      model/limit = 0.099    ALLOWED
-    INFO:  PICO-60 (F, SD_p curve)     model/limit = 8e-05    ALLOWED
+    ****** Direct detection (DM-nucleon):
+    INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul
+    INFO:   SigmaN_SI_p              6.16e-48  ALLOWED        6.22e-47     7.71e-44
+    INFO:   SigmaN_SI_n              6.14e-48  ALLOWED        6.20e-47     7.68e-44
+    INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a
+    INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a
     INFO:
-    INFO:  Cross section      All DM      LZ 2024 ul      PICO-60 ul
-    INFO:  SigmaN_SI_p      6.16e-48        6.22e-47        7.71e-44
-    INFO:  SigmaN_SI_n      6.14e-48        6.20e-47        7.68e-44
-    INFO:  SigmaN_SD_p      0.00e+00             n/a             n/a
-    INFO:  SigmaN_SD_n      0.00e+00             n/a             n/a
-    INFO: ul: published 90% CL limits rescaled to the model (limit on each cross section for the coupling ratios of the model) = sigma / R; n/a: zero cross section; no limit: mass outside the curve or no reference signal. PICO-60: 19F with a step efficiency at the 3.29 keV threshold (approximation).
-    INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit. https://github.com/cajohare/NeutrinoFog; C. A. J. O'Hare, Phys. Rev. Lett. 127, 251802 (2021), arXiv:2109.03116
-    INFO: Rescaled from rho = 0.3 GeV/cm^3 (published tables) to rhoDM = 0.3 GeV/cm^3.
-    INFO: neutrino_fog_SI = 4.3291631542e-48 # cm^2; -1 means unavailable
-    INFO: neutrino_fog_SD_p = 1.9474339879e-40 # cm^2; -1 means unavailable
-    INFO: neutrino_fog_SD_n = 1.0584409940e-42 # cm^2; -1 means unavailable
-    INFO: R_fog_Xe = 1.48 # signal of the model / signal at the fog on the curve of R_DD_LZ: below the fog if < 1; -1 means unavailable
+    INFO:   ul: published 90% CL limits rescaled to the model:
+    INFO:     - n/a = cross section is 0;
+    INFO:     - no limit = mass outside the curve or no reference signal.
+    INFO:
+    INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit.
+    INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/NeutrinoFog
+    INFO:     SigmaN_fog_SI   = 4.33e-48
+    INFO:     SigmaN_fog_SD_p = 1.95e-40
+    INFO:     SigmaN_fog_SD_n = 1.06e-42
+    INFO:
+    INFO:   Ratio = expected signal / signal at Sigma_fog (below the fog if < 1; -1 means unavailable).
+    INFO:                            Model (All DM)
+    INFO:   R_fog_Xe                 1.48e+00
+    INFO:
     INFO: Recoil spectra: dRdE_nucleon.dat in /Users/yourname/yourprocessfolder/DD_NR_spin0/output/run_01
     INFO:
     INFO: Results written in: /Users/yourname/yourprocessfolder/DD_NR_spin0/output/run_01/MadDM_results.txt
     quit
 
-where ``All DM`` refers to the DM-nucleon cross sections in case the DM particle contributes to the entire dark matter density of the universe
+where ``Model (All DM)`` refers to the DM-nucleon cross sections in case the DM particle contributes to the entire dark matter density of the universe
 (default model parameters, with a DM mass of 10 GeV).
-The first lines give one verdict per experiment: ``model/limit`` is the ratio R (excluded if R > 1). LZ publishes SI, SD-neutron
-and SD-proton limits from the same data: R uses the curve whose reference model is closest to the signal of the model, here SI.
-PICO-60 (fluorine) gets the same treatment with its SD-proton curve, so it also constrains this SI-only model, through its SI
-signal on fluorine. The table shows the four cross sections of the model (always all four; with a thermal fraction xsi < 1
-also a Thermal column) and, for each experiment, the limit rescaled to the model (``ul`` = sigma / R): the model is excluded
-by an experiment if its cross sections are above the rescaled limits of that experiment, the same verdict for every row.
+Each cross section of the model (always all four; with a thermal fraction xsi < 1 also a ``Model (Thermal)`` column, xsi
+times ``Model (All DM)``) is compared with the limit of each experiment rescaled to the model (``ul`` = sigma / R, with
+R = expected signal of the model / signal of the published curve at its 90% CL limit): ``EXCLUDED`` if it is above at
+least one of them, ``ALLOWED`` if it is below all of them (no verdict for a zero cross section). LZ publishes SI,
+SD-neutron and SD-proton limits from the same data: R uses the curve whose reference model is closest to the signal of the
+model, here SI. PICO-60 (fluorine) gets the same treatment with its SD-proton curve, so it also constrains this SI-only
+model, through its SI signal on fluorine. Since sigma > sigma / R means R > 1, all the nonzero cross sections get the same
+verdict.
 Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar curve (6.48e-47 at 10 GeV); the SD
 cross sections are zero and have no rescaled limit (``n/a``). With ``xlzd_limits`` the XLZD projection is added as a third
-experiment (EXCLUDED then means within the XLZD reach).
+column of limits, which does not enter the verdicts.
 The xenon neutrino fog is a reference boundary, not an exclusion limit. ``DD_limits.pdf`` in the run folder shows each of the
 four cross sections of the run against the rescaled limits (and the neutrino fog rescaled with the LZ factor) as a function of
 the DM mass, with the couplings of the point held fixed; ``MadDM_results.txt`` contains the same numbers (``R_DD_LZ``,
@@ -372,22 +378,28 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 #     INFO: MadDM Results
 #     INFO: Local Galactic halo (SHM): rho = 0.3 GeV/cm^3, vMP = 238 km/s, vescape = 544 km/s
 #     INFO:
-#     ****** Direct detection - electron recoil [cm^2]:
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENONnT ul       = 1.54e-41
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENONnT ul (*)   = 3.01e-41
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul       = 1.59e-37
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DAMIC-M ul (*)   = 2.02e-37
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul   = 2.73e-39
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     DarkSide-50 ul (*) = 2.73e-39
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON10 ul (**)  = 4.73e-38
-#     INFO: Sigma_e       All DM = 3.23e-43       ALLOWED     XENON1T ul (**)  = 3.04e-40
-#     INFO: (*)  = rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo of the card
-#     INFO: (**) = from the recoil spectrum of the model and the S2-only data (90% CL, any operator)
+#     ****** Direct detection (DM-electron):
+#     INFO: Cross section [cm^2]       Model (All DM)       Upper limit
+#     INFO:   Sigma_e_XENONnT          3.23e-43  ALLOWED       1.54e-41
+#     INFO:   Sigma_e_XENONnT (*)      3.23e-43  ALLOWED       3.01e-41
+#     INFO:   Sigma_e_DAMIC-M          3.23e-43  ALLOWED       1.59e-37
+#     INFO:   Sigma_e_DAMIC-M (*)      3.23e-43  ALLOWED       2.02e-37
+#     INFO:   Sigma_e_DarkSide-50      3.23e-43  ALLOWED       2.73e-39
+#     INFO:   Sigma_e_DarkSide-50 (*)  3.23e-43  ALLOWED       2.73e-39
+#     INFO:   Sigma_e_XENON10 (**)     3.23e-43  ALLOWED       4.73e-38
+#     INFO:   Sigma_e_XENON1T (**)     3.23e-43  ALLOWED       3.04e-40
+#     INFO:
+#     INFO:   (*)  = rescaled to the RAPIDD atomic responses and to the halo of the card
+#     INFO:   (**) = from the recoil spectrum of the model and the S2-only data
+#     INFO:
+#     INFO: Neutrino fog (xenon, silicon, argon): reference boundary, NOT an exclusion limit.
+#     INFO:   ...
+#     INFO:
 #     INFO: Recoil spectra: dRdE_electron.dat, dRdne_electron_XENON10.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 #     INFO:
 #     INFO: Results written in: /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01/MadDM_results.txt
 #
-# where ``All DM`` refers to the reference DM-electron cross section in case the DM particle contributes to the entire dark matter density of the universe,
+# where ``Model (All DM)`` refers to the reference DM-electron cross section in case the DM particle contributes to the entire dark matter density of the universe,
 # ``ALLOWED`` indicates that the model is consistent with the corresponding upper limit, shown in the last column. The published and rescaled
 # limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses
 # and the halo of the card, as the rates; for DarkSide-50 only the halo differs, so with the default SHM the two coincide). The XENON10 limit is the cross section

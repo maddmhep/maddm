@@ -126,7 +126,7 @@ class ScanPlotsTests(unittest.TestCase):
                     sigmaN_SI_eq=n(5e-47, 6e-47, 7e-47), lim_sigmaN_SI_eq=n(1e-47, 1e-47, 1e-47),
                     sigmaN_SD_n_eq=n(4e-41, 5e-41, 6e-41), lim_sigmaN_SD_n_eq=n(1e-42, 1e-42, 1e-42),
                     sigmaN_SD_p_eq=n(9e-40, 9e-40, 9e-40), lim_sigmaN_SD_p_eq=n(1e-41, 1e-41, 2e-41),
-                    lim_sigmaN_SI_eq_XLZD=n(1e-49, 1e-49, 1e-49), neutrino_fog_SI=n(1e-49, 2e-49, 3e-49))
+                    lim_sigmaN_SI_eq_XLZD=n(1e-49, 1e-49, 1e-49), SigmaN_fog_SI=n(1e-49, 2e-49, 3e-49))
         manifest = SUMMARY.generate(cols, self.root, 'eq')
         plotted = manifest['plots']['dd_comparison']['columns']
         self.assertEqual(sorted(manifest['plots']['dd_limits']['columns']),
@@ -141,7 +141,7 @@ class ScanPlotsTests(unittest.TestCase):
         curves, meta = COUPLING.generate(path, coupling=.2)
         np.testing.assert_allclose(curves['SI_eq'], .2*(cols['lim_sigmaN_SI_eq']/cols['sigmaN_SI_eq'])**.25)
         np.testing.assert_allclose(curves['SD_p'], .2*(cols['lim_sigmaN_SD_p']/cols['sigmaN_SD_p'])**.25)
-        np.testing.assert_allclose(curves['neutrino_fog_SI'], .2*(cols['neutrino_fog_SI']/cols['sigmaN_SI_eq'])**.25)
+        np.testing.assert_allclose(curves['SigmaN_fog_SI'], .2*(cols['SigmaN_fog_SI']/cols['sigmaN_SI_eq'])**.25)
         self.assertNotIn('SI_p', curves)
         self.assertNotIn('SD_p_LZ', curves)
 

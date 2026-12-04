@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FOG_SOURCE = ('https://github.com/cajohare/NeutrinoFog; C. A. J. O\'Hare, '
               'Phys. Rev. Lett. 127, 251802 (2021), arXiv:2109.03116')
-FOG_KEYS = ('neutrino_fog_SI', 'neutrino_fog_SD_p', 'neutrino_fog_SD_n')
+FOG_KEYS = ('SigmaN_fog_SI', 'SigmaN_fog_SD_p', 'SigmaN_fog_SD_n')
 FOG_FILES = dict(zip(FOG_KEYS, ('Xe_SI.txt', 'Xe_SDp.txt', 'Xe_SDn.txt')))
 FOG_RHO = 0.3  # local DM density [GeV/cm^3] of the published tables
 
@@ -110,19 +110,6 @@ def curves(rhoDM=FOG_RHO, root=ROOT):
     return result
 
 
-def report(values, rhoDM=FOG_RHO):
-    """Lines describing the fog at the current point (screen and MadDM_results.txt)."""
-    if not any(k in values for k in FOG_KEYS):
-        return []
-    lines = ['Neutrino fog (xenon): reference boundary, NOT an exclusion limit. ' + FOG_SOURCE]
-    lines += ['%s = %.10e # cm^2; -1 means unavailable' % (k, values[k]) for k in FOG_KEYS if k in values]
-    if 'R_fog_Xe' in values:
-        lines.append('R_fog_Xe = %.3g # signal of the model / signal at the fog on the curve of R_DD_LZ: below the '
-                     'fog if < 1; -1 means unavailable' % values['R_fog_Xe'])
-    lines += ['WARNING: '+s for s in values.get('DD_reference_warnings', [])]
-    return lines
-
-
 # DM-electron scattering: the n = 2 edge of the neutrino fog of B. Carew, A. R. Caddell, T. N. Maity and
 # C. A. J. O'Hare (arXiv:2312.04303), heavy mediator (F_DM = 1, the convention of sigma_e in MadDM), standard halo
 # model with rho_0 = 0.3 GeV/cm^3. The tables (DM mass in MeV, sigma_e in cm^2) are those of
@@ -134,7 +121,7 @@ E_FOG_SOURCE = ('https://github.com/cajohare/DirectDetectionPlots (data/fog/Elec
                 'A. R. Caddell, T. N. Maity, C. A. J. O\'Hare, Phys. Rev. D 109, 083016 (2024), arXiv:2312.04303')
 E_FOG_DIR = 'NeutrinoFogElectron'
 E_FOG_TARGETS = ('Xe', 'Si', 'Ar')
-E_FOG_KEYS = tuple('neutrino_fog_e_' + t for t in E_FOG_TARGETS)
+E_FOG_KEYS = tuple('Sigma_e_fog_' + t for t in E_FOG_TARGETS)
 E_FOG_RATIO_KEYS = tuple('R_fog_e_' + t for t in E_FOG_TARGETS)
 E_FOG_WARNINGS = 'DMe_reference_warnings'
 
@@ -186,14 +173,14 @@ def electron_curves(rhoDM=FOG_RHO, root=ROOT):
     return result
 
 
-def report_electron(values, rhoDM=FOG_RHO):
-    """Lines describing the DM-electron fog at the current point (screen and MadDM_results.txt)."""
-    if not any(k in values for k in E_FOG_KEYS):
-        return []
-    lines = ['DM-electron neutrino fog (heavy mediator, F_DM = 1; SHM, rescaled to rhoDM = %g GeV/cm^3): reference '
-             'boundary, NOT an exclusion limit. %s' % (rhoDM, E_FOG_SOURCE)]
-    lines += ['%s = %.10e # cm^2; -1 means unavailable' % (k, values[k]) for k in E_FOG_KEYS if k in values]
-    lines += ['%s = %.3g # sigma_e / fog on %s: below the fog if < 1; -1 means unavailable' % (r, values[r], t)
-              for t, r in zip(E_FOG_TARGETS, E_FOG_RATIO_KEYS) if r in values]
-    lines += ['WARNING: ' + s for s in values.get(E_FOG_WARNINGS, [])]
-    return lines
+# neutrino fog in the reports (screen and MadDM_results.txt, maddm_run_interface.dd_fog_screen / dd_fog_file)
+FOG_URL = 'https://github.com/cajohare/NeutrinoFog'
+E_FOG_URL = 'https://github.com/cajohare/DirectDetectionPlots'
+FOG_REPORTS = {
+    'nucleon': dict(title='Neutrino fog (xenon)', url=FOG_URL, keys=FOG_KEYS, ratios=('R_fog_Xe',),
+                    ratio_name='R_fog_Xe', ratio='expected signal / signal at Sigma_fog',
+                    warnings='DD_reference_warnings'),
+    'electron': dict(title='Neutrino fog (xenon, silicon, argon)', url=E_FOG_URL, keys=E_FOG_KEYS,
+                     ratios=E_FOG_RATIO_KEYS, ratio_name='R_fog_e_<target>', ratio='Sigma_e / Sigma_fog',
+                     warnings=E_FOG_WARNINGS),
+}

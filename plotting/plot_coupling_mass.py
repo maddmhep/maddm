@@ -380,9 +380,9 @@ def dd_channels(cols):
 def fog_predictions(cols):
     """(neutrino-fog column, prediction compared with it, label): the equivalent cross sections when available"""
     eq = any('sigmaN_' + key in cols for key, _ in DD_EQ)
-    return [('neutrino_fog_SI', 'sigmaN_SI_eq' if eq else 'sigmaN_SI_p', 'Xe neutrino fog; SI' + ('' if eq else ' (equal p/n)')),
-            ('neutrino_fog_SD_p', 'sigmaN_SD_p_eq' if eq else 'sigmaN_SD_p', 'Xe neutrino fog; SD proton'),
-            ('neutrino_fog_SD_n', 'sigmaN_SD_n_eq' if eq else 'sigmaN_SD_n', 'Xe neutrino fog; SD neutron')]
+    return [('SigmaN_fog_SI', 'sigmaN_SI_eq' if eq else 'sigmaN_SI_p', 'Xe neutrino fog; SI' + ('' if eq else ' (equal p/n)')),
+            ('SigmaN_fog_SD_p', 'sigmaN_SD_p_eq' if eq else 'sigmaN_SD_p', 'Xe neutrino fog; SD proton'),
+            ('SigmaN_fog_SD_n', 'sigmaN_SD_n_eq' if eq else 'sigmaN_SD_n', 'Xe neutrino fog; SD neutron')]
 
 
 # (published, rescaled) columns of the same DM-electron limit (MadDM ExpConstraints.DME_RESCALED_PAIRS)
@@ -626,7 +626,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         if np.isfinite(curves['relic_target']).any():
             axis_label += '\nFreeze-out target approximate near resonances and thresholds.'
         style_axes(ax,axis_label,r'Coupling ratio $g/g_{\rm ref}$' if normalized else r'Coupling $g$')
-        if any(key.startswith(('neutrino_fog_', 'R_fog')) for key in curves if np.isfinite(curves[key]).any()):
+        if any(key.startswith(('SigmaN_fog_', 'R_fog')) for key in curves if np.isfinite(curves[key]).any()):
             fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
         ax.set_title('Coupling constraints from a fixed-shape rescaling'+('\n'+context if context else ''))
