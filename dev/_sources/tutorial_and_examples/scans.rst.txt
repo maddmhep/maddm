@@ -90,7 +90,7 @@ RAPIDD atomic responses), DAMIC-M ``lim_sigma_e_DAMICM`` and ``lim_sigma_e_DAMIC
 response), DarkSide-50 ``lim_sigma_e_DS50`` and ``lim_sigma_e_DS50_rescaled`` (-1 outside their mass range; the rescaled limits also
 use the halo of the card), with ``limit_and_rates`` the XENON10 and XENON1T limits
 and p-values ``lim_sigma_e_XENON10``, ``pvalue_Xenon10``, ``lim_sigma_e_XENON1T``, ``pvalue_Xenon1T`` (the only tests computed
-from the recoil spectrum of the model), and the heavy-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact
+from the recoil spectrum of the model), and the light-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact
 approximation holds at that point). For DM-nucleon scattering (``direct_nucleon``) the file contains the cross sections
 ``sigmaN_SI_p``, ``sigmaN_SI_n``, ``sigmaN_SD_p``, ``sigmaN_SD_n``, one ratio per experiment ``R_DD_LZ``, ``R_DD_PICO`` (model
 signal over the signal at the limit: excluded if > 1; ``R_DD_XLZD`` with ``xlzd_limits``) with the curve each one uses
