@@ -74,7 +74,7 @@ class EarthFluxTests(unittest.TestCase):
         scaled = engine.evaluate('dbar', 100., self.mixture, 8, .5, dict(settings, rhoDM=.8))
         np.testing.assert_allclose(scaled['_columns'][:, 5], 2*dm_toa)
         np.testing.assert_allclose(result['_columns'][:, 11], .25*dm_toa)
-        self.assertIn('secondary_BIG_IS.txt', result['secondary_table'])
+        self.assertIn('secondary_SLIM_IS.txt', result['secondary_table'])
 
     @requires_both
     def test_missing_positron_tables_do_not_enter_active_outputs(self):

@@ -121,7 +121,7 @@ class ForecastTests(unittest.TestCase):
             saved = json.loads((out/'AMS02_dbar_events.json').read_text())
             self.assertNotIn('_flux_columns', saved)
             self.assertIn('(GeV/n)^-1',saved['flux_units'])
-            rows = np.loadtxt(out/'AMS02_dbar_events.dat',dtype=str)
+            rows = np.genfromtxt(out/'AMS02_dbar_events.dat',dtype=str)
             self.assertEqual(rows.shape,(6,7))
             values = dbar.observables(result)
             self.assertAlmostEqual(values['AMS02_dbar_events_total'], values['AMS02_dbar_events_low']+values['AMS02_dbar_events_high'])

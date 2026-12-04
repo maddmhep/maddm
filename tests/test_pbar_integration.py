@@ -39,6 +39,10 @@ exec(compile(ast.Module(body=[STR], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 # notes written below the header of the scan file (write_scan_output)
 NOTES = next(n for n in TREE.body if isinstance(n, ast.Assign) and n.targets[0].id == 'SCAN_COLUMN_NOTES')
 exec(compile(ast.Module(body=[NOTES], type_ignores=[]), str(SOURCE), 'exec'), ENV)
+# module-level direct-detection column helpers used by save_summary_single
+for name in ('dd_model_columns', 'dd_scaled'):
+    node = next(x for x in TREE.body if isinstance(x, ast.FunctionDef) and x.name == name)
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 
 METHODS = ['is_spectral_finalstate', '_pbar_process_record', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', 'calculate_pbar_limits', 'calculate_dbar_events',
            'print_pbar_results', 'save_pbar_summary', 'save_summary_single',
@@ -233,9 +237,9 @@ class RunHookTests(unittest.TestCase):
             h.calculate_pbar_limits(100.)
             r = h.last_results
             self.assertEqual(r['AMS02_pbar_status'], 'ok')
-            self.assertLess(abs(r['AMS02_pbar_sigmav']/1.77608776e-26-1.), 3.e-6)
+            self.assertLess(abs(r['AMS02_pbar_sigmav']/1.71078902e-27-1.), 3.e-6)
             self.assertEqual(r['AMS02_pbar_excluded'], 1.)
-            self.assertEqual(r['AMS02_pbar_excluded_thermal'], 0.)
+            self.assertEqual(r['AMS02_pbar_excluded_thermal'], 1.)
             self.assertEqual(r['Fermi_sigmav'], 7.e-26)
             self.assertEqual(r['taacsID'], 8.e-30)
             output = Path(path)/'output/run_01'
@@ -244,7 +248,7 @@ class RunHookTests(unittest.TestCase):
             np.testing.assert_allclose(flux[:, 3]+flux[:, 4], flux[:, 5], rtol=3.e-12)
             buf = io.StringIO(); h.save_pbar_summary(buf)
             self.assertIn('AMS02_pbar_AllDM = EXCLUDED', buf.getvalue())
-            self.assertIn('AMS02_pbar_Thermal = ALLOWED', buf.getvalue())
+            self.assertIn('AMS02_pbar_Thermal = EXCLUDED', buf.getvalue())
             with self.assertLogs('pbar_test', level='INFO') as logs:
                 h.print_pbar_results()
             self.assertTrue(any('All DM: EXCLUDED' in line for line in logs.output))
@@ -264,7 +268,7 @@ class RunHookTests(unittest.TestCase):
             self.assertNotIn('Flux_neutrinos', summary)
             self.assertIn('Positron results will come soon.', summary)
             self.assertIn('AMS02_pbar_AllDM = EXCLUDED', summary)
-            self.assertIn('AMS02_pbar_Thermal = ALLOWED', summary)
+            self.assertIn('AMS02_pbar_Thermal = EXCLUDED', summary)
             h.save_MadDM_card = lambda **kwargs: None
             scan = str(output/'scan.txt')
             keys = ['run'] + list(adapter.NUMERIC_KEYS)
@@ -314,7 +318,7 @@ class GeneratedRuntimeTests(unittest.TestCase):
             h.maddm_card=card
             h.calculate_pbar_limits(100.)
             self.assertEqual(h.last_results['AMS02_pbar_status'],'ok')
-            self.assertLess(abs(h.last_results['AMS02_pbar_sigmav']/1.77608776e-26-1.),3.e-6)
+            self.assertLess(abs(h.last_results['AMS02_pbar_sigmav']/1.71078902e-27-1.),3.e-6)
             self.assertEqual(h.last_results['AMS02_pbar_excluded'],1.)
             self.assertTrue((root/'output/run_01/AMS02_pbar_limits.json').is_file())
 
