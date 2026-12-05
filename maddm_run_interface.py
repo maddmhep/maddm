@@ -2372,7 +2372,9 @@ class MADDMRunCmd(cmd.CmdShell):
 
     def dd_fog_screen(self, kind, columns, factors, width):
         """neutrino fog of the current point on screen (kind: nucleon or electron): Sigma_fog and the ratios of each
-        model column (factors: xsi for Model (Thermal), 1 for Model (All DM)); the warnings of the tables last"""
+        model column (factors: xsi for Model (Thermal), 1 for Model (All DM)), each with its flag: WITHIN REACH
+        (yellow, R > 1), BELOW THE FOG (green, R <= 1), UNAVAILABLE (gray, R = -1); the warnings of the tables last,
+        after a blank line"""
         spec, values = direct_references.FOG_REPORTS[kind], self.last_results
         if not any(k in values for k in spec['keys']):
             return
@@ -2383,13 +2385,27 @@ class MADDMRunCmd(cmd.CmdShell):
         for key in spec['keys']:
             logger.info('    %-*s = %.2e' % (kw, key, values.get(key, -1.)))
         logger.info('')
-        logger.info('  Ratio = %s (below the fog if < 1; -1 means unavailable).' % spec['ratio'])
-        logger.info(('%-*s' % (width, '') + ''.join('%-22s' % c for c in columns)).rstrip())
+        # columns of 27 characters: value (8), 2 spaces, flag (13), 4 spaces
+        width = max(width, 42)
+        logger.info(('%-*s' % (width, '  Exp. signal / signal at Sigma_fog') +
+                     ''.join('%-27s' % c for c in columns)).rstrip())
         for key in spec['ratios']:
-            R = values.get(key, -1.)
-            logger.info(('  %-*s' % (width - 2, key) +
-                         ''.join('%-22s' % ('%.2e' % dd_scaled(R, f)) for f in factors)).rstrip())
-        for warning in values.get(spec['warnings'], []):
+            cells = []
+            for i, f in enumerate(factors):
+                R = dd_scaled(values.get(key, -1.), f)
+                if R < 0:
+                    flag, color = 'UNAVAILABLE', bcolors.GRAY
+                elif R > 1:
+                    flag, color = 'WITHIN REACH', bcolors.WARNING
+                else:
+                    flag, color = 'BELOW THE FOG', bcolors.OKGREEN
+                flag = flag if i == len(factors) - 1 else '%-13s' % flag  # no trailing spaces
+                cells.append('%8s  %s%s%s' % ('%.2e' % R, color, flag, bcolors.ENDC))
+            logger.info('  %-*s' % (width - 2, key) + '    '.join(cells))
+        warnings = values.get(spec['warnings'], [])
+        if warnings:
+            logger.info('')
+        for warning in warnings:
             logger.warning(warning)
 
     def dd_fog_file(self, kind, out, form_s, form_n, columns, dd_values):
@@ -4760,13 +4776,25 @@ class MADDMRunCmd(cmd.CmdShell):
                 cells = [nucleon_cell(dd_scaled(D['sig'], f), D['lims']) for f in dd_facs]
                 logger.info(dd_row(D['n'], width, cells,
                                    ''.join('%13s' % self.dd_limit_text(lim) for lim in D['lims'].values())))
+            # R_DD of each experiment (the XLZD projection too), right-aligned with its ul column: one row with the
+            # title for All DM alone, one row per model column under the title otherwise
+            prefix = width + 22 * len(dd_cols) - 2
+            r_title = 'R_DD = expected signal / signal at 90% CL'
+            r_heads = ''.join('%13s' % DD_EXPERIMENTS[V['exp']][0] for V in table['verdicts'])
+            logger.info('')
+            logger.info(('%-*s' % (prefix, '' if len(dd_cols) == 1 else r_title) + r_heads).rstrip())
+            r_rows = [(r_title, 1.)] if len(dd_cols) == 1 else [('  ' + c, f) for c, f in zip(dd_cols, dd_facs)]
+            for label, f in r_rows:
+                cells = ['no limit' if V['R'] < 0 else '%.2e' % dd_scaled(V['R'], f) for V in table['verdicts']]
+                logger.info(('%-*s' % (prefix, label) + ''.join('%13s' % c for c in cells)).rstrip())
             logger.info('')
             logger.info('  ul: published 90% CL limits rescaled to the model:')
+            logger.info('    - a model is excluded if R_DD > 1 for at least one experiment%s'
+                        % (' (XLZD excluded)' if len(current) < len(table['verdicts']) else ''))
             logger.info('    - n/a = cross section is 0;')
             logger.info('    - no limit = mass outside the curve or no reference signal.')
             if 'XLZD' in [V['exp'] for V in table['verdicts']]:
-                logger.info('  XLZD ul: projected sensitivity (%s, median 90%% CL; SI arXiv:2410.17137, SD '
-                            'arXiv:2203.02309, LZ efficiency), not used for the verdicts.'
+                logger.info('  XLZD ul: projected sensitivity (%s), not used for the verdicts.'
                             % self.xlzd_exposure().replace('ty', ' t yr'))
             self.dd_fog_screen('nucleon', dd_cols, dd_facs, width)
             self._log_recoil_files(['dRdE_nucleon.dat', 'dRdt_nucleon.dat', 'dRdE_modul_avg_nucleon.dat'])

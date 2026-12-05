@@ -671,10 +671,16 @@ class DirectReportTests(unittest.TestCase):
         return [r.getMessage() for r in logs.records], text
 
     def test_thermal_columns(self):
+        import re
+        strip = lambda line: re.sub('\033\\[[0-9;]*m', '', line)
         screen, text = self.outputs(.31)
         joined = '\n'.join(screen)
         self.assertIn('Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = 3.10e-01.', joined)
-        self.assertNotIn('R_DD', joined.split('ul: published')[0])  # verdicts next to the cross sections only
+        r_head = next(l for l in screen if l.startswith('R_DD = expected signal'))
+        self.assertTrue(r_head.endswith('LZ 2024      PICO-60'))
+        r_rows = [l for l in screen if l.startswith('  Model (')]
+        self.assertEqual([r.split()[-2:] for r in r_rows[:2]], [['2.42e+05', '1.86e+02'], ['7.82e+05', '6.00e+02']])
+        self.assertIn('    - a model is excluded if R_DD > 1 for at least one experiment', screen)
         header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'LZ 2024 ul' in l)
         row = next(l for l in screen if l.lstrip().startswith('SigmaN_SI_p'))
         self.assertEqual(row.split(), ['SigmaN_SI_p', '1.59e-41', 'EXCLUDED', '5.13e-41', 'EXCLUDED', '6.56e-47',
@@ -683,7 +689,9 @@ class DirectReportTests(unittest.TestCase):
         self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SD_p')).split(),
                          ['SigmaN_SD_p', '0.00e+00', '0.00e+00', 'n/a', 'n/a'])  # no verdict for a zero cross section
         row = next(l for l in screen if l.lstrip().startswith('R_fog_Xe'))
-        self.assertEqual(row.split(), ['R_fog_Xe', '3.63e+06', '1.17e+07'])
+        self.assertEqual(strip(row).split(), ['R_fog_Xe', '3.63e+06', 'WITHIN', 'REACH', '1.17e+07', 'WITHIN', 'REACH'])
+        fog_head = next(l for l in screen if l.startswith('  Exp. signal / signal at Sigma_fog'))
+        self.assertEqual(fog_head.index('Model (All DM)'), row.index('1.17e+07'))  # values under their columns
         self.assertIn('    SigmaN_fog_SD_p = 1.95e-40', screen)
         header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'Upper limit' in l)
         rows = [l for l in screen if l.lstrip().startswith('Sigma_e_')]
@@ -694,8 +702,12 @@ class DirectReportTests(unittest.TestCase):
         self.assertEqual(rows[0].split(), ['Sigma_e_XENONnT', '6.26e-49', 'ALLOWED', '2.02e-48', 'ALLOWED', '1.54e-41'])
         self.assertEqual(rows[4].split()[-5:], ['2.02e-48', 'NO', 'LIMIT', 'no', 'limit'])
         self.assertTrue(rows[5].endswith('no limit'))
-        self.assertEqual(next(l for l in screen if l.lstrip().startswith('R_fog_e_Ar')).split(),
-                         ['R_fog_e_Ar', '-1.00e+00', '-1.00e+00'])
+        self.assertEqual(strip(next(l for l in screen if l.lstrip().startswith('R_fog_e_Ar'))).split(),
+                         ['R_fog_e_Ar', '-1.00e+00', 'UNAVAILABLE', '-1.00e+00', 'UNAVAILABLE'])
+        row = next(l for l in screen if l.lstrip().startswith('R_fog_e_Si'))
+        self.assertEqual(strip(row).split()[-4:], ['5.94e-04', 'BELOW', 'THE', 'FOG'])
+        warn = next(i for i, l in enumerate(screen) if l.startswith('DM mass outside the Sigma_e_fog_Ar'))
+        self.assertEqual(screen[warn - 1], '')  # blank line before the warnings
         self.assertIn('  (**) = from the recoil spectrum of the model and the S2-only data', screen)
         self.assertEqual(self.warnings, ['DM mass outside the Sigma_e_fog_Ar table; no extrapolation.'])
         start = next(i for i, l in enumerate(screen) if 'Direct detection (DM-nucleon)' in l)
@@ -729,6 +741,8 @@ class DirectReportTests(unittest.TestCase):
                              ['SigmaN_SI_n', '5.14e-41', 'EXCLUDED', '6.56e-47', '8.55e-44'])
             self.assertEqual([l for l in screen if l.lstrip().startswith('Sigma_e_XENONnT')][0].split(),
                              ['Sigma_e_XENONnT', '2.02e-48', 'ALLOWED', '1.54e-41'])
+            self.assertEqual(next(l for l in screen if l.startswith('R_DD = expected signal')).split()[-2:],
+                             ['7.82e+05', '6.00e+02'])
             self.assertIn('# Assuming All DM.', text)
             self.assertNotIn('Thermal', text)
             self.assertIn('R_DD_PICO                     = 6.00e+02    # PICO-60 (F, SD_p curve)\n', text)
@@ -751,6 +765,12 @@ class DirectReportTests(unittest.TestCase):
         self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SI_p')).split()[1:5],
                          ['5.00e-47', 'ALLOWED', '1.00e-46', 'ALLOWED'])
         self.assertTrue(any('not used for the verdicts' in l for l in screen))
+        # R_DD of XLZD under its ul column (xsi = 0.5), the projection left out of the exclusion rule
+        self.assertTrue(next(l for l in screen if l.startswith('R_DD = expected signal'))
+                        .endswith('LZ 2024      PICO-60         XLZD'))
+        self.assertEqual([l for l in screen if l.startswith('  Model (')][0].split()[-3:],
+                         ['3.91e+05', '3.00e+02', '1.50e+00'])
+        self.assertIn('    - a model is excluded if R_DD > 1 for at least one experiment (XLZD excluded)', screen)
         res['lim_sigmaN_SI_p_resc_LZ'] = 7e-47  # between the thermal and the all-DM cross section
         with tempfile.TemporaryDirectory() as directory:
             h.dir_path = directory
