@@ -2672,6 +2672,9 @@ class MADDMRunCmd(cmd.CmdShell):
             # fraction of the LZ signal from the SI couplings, and the neutrino fog of the reference model of R_LZ
             si_fraction = inputs['LZ'].get('si_fraction', float('nan')) if inputs else float('nan')
             result['DD_LZ_SI_fraction'] = si_fraction if np.isfinite(si_fraction) else -1.
+            # R_DD_meas of the gaussian MultiNest likelihood (measured cross sections of set dd_si_limits / dd_sd_limits)
+            result.update(dd_measurement_ratios(inputs, {'SI': self.limits._sigma_SI, 'SD_p': self.limits._sigma_SDp,
+                                                         'SD_n': self.limits._sigma_SDn}))
             limit = result.get('DD_LZ_limit', '')
             result['R_fog_Xe'] = dd_fog_ratio((inputs or {}).get('fog'), limit,
                                               result.get('SigmaN_fog_' + limit, -1.) if limit else -1.)
@@ -6724,8 +6727,8 @@ When you are done with such edition, just press enter (or write 'done' or '0')
 
         #For setting the exp. constraints
         # set dd_si_limits <value> <width> / set dd_sd_limits <p|n> <value> <width>: hypothetical measured DM-nucleon
-        # signal of the gaussian MultiNest likelihood. User-loaded limit curves (a file argument) were removed: the
-        # limits rescaled to the model need the target, efficiency and reference model of each curve.
+        # signal of the gaussian MultiNest likelihood. User-loaded limit tables (a file argument) were removed: the
+        # limits rescaled to the model need the target, efficiency and reference model of each limit table.
         elif args[0] in ('dd_si_limits', 'dd_sd_limits'):
             usage = ('set dd_si_limits <observed value> <uncertainty>' if args[0] == 'dd_si_limits' else
                      'set dd_sd_limits <p or n> <observed value> <uncertainty>')
@@ -6738,9 +6741,9 @@ When you are done with such edition, just press enter (or write 'done' or '0')
                 value, width = None, None
             if value is None or nucleon not in (None, 'p', 'n'):
                 if len(values) == 1:
-                    logger.error('%s <file> was removed: user-loaded direct detection limit curves are no longer '
+                    logger.error('%s <file> was removed: user-loaded direct detection limit tables are no longer '
                                  'supported (the limits are rescaled to the model with the target, efficiency and '
-                                 'reference model of each built-in curve: LZ 2024, PICO-60, XLZD).' % args[0])
+                                 'reference model of each built-in limit table: LZ 2024, PICO-60, XLZD).' % args[0])
                 logger.error('%s needs to be formatted as: %s (hypothetical measured signal of the gaussian '
                              'MultiNest likelihood)' % (args[0], usage))
                 return
@@ -7360,9 +7363,10 @@ class Multinest(object):
 
     # DM-nucleon observables of the multinest card: (equivalent cross section of the gaussian likelihood, legacy name
     # of the half-gauss width)
-    DIRECT_NUCLEON_LIKELIHOODS = {'directSI': ('SI_eq', 'spinSI'),
-                                  'directSD_p': ('SD_p_eq', 'spinSD_p'),
-                                  'directSD_n': ('SD_n_eq', 'spinSD_n')}
+    # observable -> (reference model X of R_DD_meas_<X>, legacy name of the half_gauss width)
+    DIRECT_NUCLEON_LIKELIHOODS = {'directSI': ('SI', 'spinSI'),
+                                  'directSD_p': ('SD_p', 'spinSD_p'),
+                                  'directSD_n': ('SD_n', 'spinSD_n')}
     # experiments of the half-gauss DM-nucleon likelihood (the XLZD projection never enters)
     DIRECT_NUCLEON_EXPERIMENTS = ('LZ', 'PICO')
 
@@ -7395,11 +7399,12 @@ class Multinest(object):
         """log-likelihood of the DM-nucleon results for the multinest observable obs (directSI, directSD_p,
         directSD_n):
           half_gauss: the single term of direct_nucleon_half_gauss (myloglike adds it once per point);
-          gaussian:   -0.5 ((sigma - measured)/width)^2 with the values of set dd_si_limits / dd_sd_limits <value> <width>,
-                      sigma the cross section equivalent to the model in LZ (sigmaN_SI_eq, sigmaN_SD_p_eq, sigmaN_SD_n_eq);
+          gaussian:   -0.5 ((R - 1)/(width/value))^2 with the measured cross section value and its width of set
+                      dd_si_limits / dd_sd_limits <value> <width> and R = R_DD_meas_<SI|SD_p|SD_n> = N_model^LZ /
+                      N_ref^LZ(value), the expected LZ signal of the model over the signal of the reference model at
+                      the measured cross section (dd_measurement_ratios);
           user / '':  0 (add your own log-likelihood here)."""
-        eq_key = self.DIRECT_NUCLEON_LIKELIHOODS[obs][0]
-        sigma = results.get('sigmaN_' + eq_key, -1)
+        R = results.get('R_DD_meas_' + self.DIRECT_NUCLEON_LIKELIHOODS[obs][0], -1)
         if likelihood == 'half_gauss':
             return self.direct_nucleon_half_gauss(results)
         if likelihood == 'gaussian':
@@ -7408,8 +7413,8 @@ class Multinest(object):
                             'directSD_p': (limits._sigma_SDp, limits._sigma_SDp_width),
                             'directSD_n': (limits._sigma_SDn, limits._sigma_SDn_width)}[obs]
             value, width = secure_float_f77(value), secure_float_f77(width)
-            if value > 0 and width > 0 and sigma >= 0:
-                return -0.5*pow(sigma - value, 2)/pow(width, 2)
+            if value > 0 and width > 0 and R >= 0:
+                return -0.5*pow((R - 1.)/(width/value), 2)
             logger.error('Set dd_si_limits / dd_sd_limits <value> <width> to positive values to use the gaussian '
                          'likelihood for %s!' % obs)
             return 0.

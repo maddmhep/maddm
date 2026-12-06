@@ -7,7 +7,8 @@ loglikelihood relic        gaussian   # [gaussian, half_gauss, user] half_gauss 
 # directSI, directSD_p, directSD_n: with half_gauss they are combined into ONE term per point (added once), from
 # R_max = max(R_DD_LZ, R_DD_PICO) (expected signal of the model / signal at the limit of the most constraining of
 # LZ 2024 and PICO-60): -0.5 (log10 R_max / width)^2 if R_max > 1; width = the smallest of the enabled ones.
-# gaussian compares sigmaN_SI_eq, sigmaN_SD_p_eq, sigmaN_SD_n_eq with set dd_si_limits / dd_sd_limits <value> <width>
+# gaussian: -0.5 ((R - 1)/(width/value))^2 with set dd_si_limits / dd_sd_limits <value> <width> and R = R_DD_meas_<X>
+# = expected LZ signal of the model / signal of the reference model X (SI, SD_p, SD_n) at the measured value
 loglikelihood directSI     half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_p   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_n   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss

@@ -445,7 +445,10 @@ class ReferenceTests(unittest.TestCase):
         mn.maddm_run = types.SimpleNamespace(limits=types.SimpleNamespace(
             _sigma_SI=2e-47, _sigma_SI_width=1e-47, _sigma_SDp=-1, _sigma_SDp_width=-1, _sigma_SDn=-1,
             _sigma_SDn_width=-1))
-        res = {'R_DD_LZ': 10., 'R_DD_PICO': 100., 'R_DD_XLZD': 1e6, 'sigmaN_SI_eq': 1e-46}
+        res = {'R_DD_LZ': 10., 'R_DD_PICO': 100., 'R_DD_XLZD': 1e6, 'R_DD_meas_SI': 5.}
+        self.assertEqual(scope['Multinest'].DIRECT_NUCLEON_LIKELIHOODS,
+                         {'directSI': ('SI', 'spinSI'), 'directSD_p': ('SD_p', 'spinSD_p'),
+                          'directSD_n': ('SD_n', 'spinSD_n')})
         # R_max = 100 (PICO), width 0.2 (smallest of directSI 0.5 and directSD_p 0.2; directSD_n disabled)
         self.assertAlmostEqual(mn.direct_nucleon_half_gauss(res), -0.5*(2/0.2)**2)
         self.assertEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_LZ=0.5, R_DD_PICO=-1)), 0.)
@@ -455,8 +458,11 @@ class ReferenceTests(unittest.TestCase):
         mn.options['half_gauss_width'] = {'spinSI': 0.01, 'spinSD_p': 0.05, 'spinSD_n': 0.01}
         mn.options['loglikelihood'] = {'directSD_p': 'half_gauss'}
         self.assertAlmostEqual(mn.direct_nucleon_half_gauss(res), -0.5*(2/0.05)**2)
-        # gaussian and user unchanged
+        # gaussian on R_DD_meas = N_model / N_ref(sigma_meas): -0.5 ((R - 1)/(width/value))^2, as the old
+        # -0.5 ((sigma_eq - value)/width)^2 with sigma_eq = R value = 1e-46
         self.assertAlmostEqual(mn.direct_nucleon_loglike('directSI', 'gaussian', res), -0.5*(8e-47/1e-47)**2)
+        self.assertEqual(mn.direct_nucleon_loglike('directSI', 'gaussian', dict(res, R_DD_meas_SI=-1.)), 0.)
+        self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'gaussian', res), 0.)   # directSD_n unset
         self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'user', res), 0.)
         # DM-electron: R_e = sigma_e / strongest limit (rescaled XENONnT / DAMIC-M / DS50, XENON10, XENON1T)
         mn.options['half_gauss_width'] = {'directE': 0.5}
