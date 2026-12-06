@@ -20,8 +20,9 @@ one, the limit of each experiment **rescaled to the model**: the limit the exper
 section for a model with the same coupling ratios. For each experiment RAPIDD computes one ratio
 :math:`R = N_{\\rm model}/N_{\\rm ref}(\\sigma_{\\rm lim})`, the expected signal of the full model (SI and SD couplings, protons
 and neutrons, chiral EFT structure factors with their two-body currents) over the signal of the reference model of the
-published curve at the limit: the model is excluded if :math:`R > 1`, and the rescaled limit on each cross section is
-:math:`\\sigma/R`. Comparing the proton and neutron cross sections directly with the published curves would ignore the
+published limit at the limit, computed with the inputs of the collaboration (signal model, responses, halo and efficiency,
+precomputed in RAPIDD tables): the model is excluded if :math:`R > 1`, and the rescaled limit on each cross section is
+:math:`\\sigma/R`. Comparing the proton and neutron cross sections directly with the published limits would ignore the
 interference: it can exclude models whose xenon signal cancels, or (for SI couplings to protons only) be too aggressive by
 :math:`(A/Z)^2 \\simeq 6`, because the SI limit is isoscalar. See the direct detection section of the documentation for the
 details and the limits of validity (the rescaling is exact when the spectrum has the same shape as the reference one).
@@ -66,25 +67,13 @@ You can set the model parameters in the ``param_card.dat`` by pressing 7, or by 
 You can set the MadDM parameters (such as the halo parameters, the targets and much more) in the ``maddm_card.dat`` by pressing 8,
 or by editing the file directly in the process folder (in this case ``DD_NR_spin0/Cards/maddm_card.dat``).
 
-Limits only, or limits and rates
---------------------------------
+Recoil spectra and targets
+--------------------------
 
-The ``maddm_card.dat`` parameter ``direct_mode`` sets what ``direct_nucleon`` and ``direct_electron`` compute. At the launch
-prompt you can set it with a shortcut:
-
-.. code-block:: text
-
-    MadDM> set limit_and_rates
-    MadDM> set limit
-
-* ``limit_and_rates`` (default): the cross sections and the comparison with the exclusion limits, plus the recoil spectra of
-  the selected targets computed with RAPIDD (``dRdE_nucleon.dat``, ``dRdE_electron.dat``) and, for DM-electron scattering in
-  xenon, the XENON10 and XENON1T S2 spectra and limits;
-* ``limit``: only the cross sections and the comparison with the exclusion limits (LZ 2024, PICO-60 and XENONnT), without
-  recoil spectra. It is faster, for instance in scans. The ratios R and the rescaled limits are computed in both modes.
-
-The targets of the recoil spectra are chosen in the ``maddm_card.dat`` (comma-separated lists, one column per target in the
-output files):
+The direct detection rates are always computed: the ratios R need the rates of the model, and the XENON10 and XENON1T
+results the xenon DM-electron rates.
+The targets whose recoil spectra are written are chosen in the ``maddm_card.dat`` (comma-separated lists, one column per
+target in the output files):
 
 .. code-block:: text
 
@@ -95,12 +84,12 @@ DM-nucleon scattering supports xenon (``xe``), germanium (``ge``), argon (``ar``
 scattering supports xenon, argon and silicon (``si``, crystal response of QCDark2, in its own files). Both lists are ``xe`` by
 default. Argon has no spin-dependent rate (no nuclear spin);
 fluorine is the target of the PICO-60 bubble chamber (C\\ :sub:`3`\\ F\\ :sub:`8`) and is dominated by the proton spin.
-The XENON10 and XENON1T results need ``xe`` among the electron targets. With ``limit_and_rates`` you can also compute the
-annual modulation of the rates (``set direct_modulation True``, see below).
+The targets of the published limits and of the neutrino fogs are always computed, also when they are not written. You can
+also compute the annual modulation of the rates (``set direct_modulation True``, see below).
 
 Once you are all set, you can run the process by pressing Enter. This module will first evaluate the DM-nucleon cross sections and the
 ratios R of LZ 2024 and PICO-60, with the limits rescaled to the model.
-Next, with ``direct_mode = limit_and_rates``, it will use RAPIDD to compute the differential nuclear recoil rates.
+Next, it will use RAPIDD to save the differential nuclear recoil rates.
 After running the above commands, the output will look like:
 
 .. code-block:: text
@@ -110,14 +99,18 @@ After running the above commands, the output will look like:
     INFO:
     ****** Direct detection (DM-nucleon):
     INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul
-    INFO:   SigmaN_SI_p              6.16e-48  ALLOWED        6.22e-47     7.71e-44
-    INFO:   SigmaN_SI_n              6.14e-48  ALLOWED        6.20e-47     7.68e-44
+    INFO:   SigmaN_SI_p              6.16e-48  ALLOWED        6.22e-47     8.27e-44
+    INFO:   SigmaN_SI_n              6.14e-48  ALLOWED        6.20e-47     8.24e-44
     INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a
     INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a
     INFO:
+    INFO:                                                      LZ 2024      PICO-60
+    INFO: R_DD = expected signal / signal at 90% CL           9.90e-02     7.45e-05
+    INFO:
     INFO:   ul: published 90% CL limits rescaled to the model:
+    INFO:     - a model is excluded if R_DD > 1 for at least one experiment
     INFO:     - n/a = cross section is 0;
-    INFO:     - no limit = mass outside the curve or no reference signal.
+    INFO:     - no limit = mass outside the limit table or no reference signal.
     INFO:
     INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit.
     INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/NeutrinoFog
@@ -125,9 +118,8 @@ After running the above commands, the output will look like:
     INFO:     SigmaN_fog_SD_p = 1.95e-40
     INFO:     SigmaN_fog_SD_n = 1.06e-42
     INFO:
-    INFO:   Ratio = expected signal / signal at Sigma_fog (below the fog if < 1; -1 means unavailable).
-    INFO:                            Model (All DM)
-    INFO:   R_fog_Xe                 1.48e+00
+    INFO:   Exp. signal / signal at Sigma_fog       Model (All DM)
+    INFO:   R_fog_Xe                                1.51e+00  WITHIN REACH
     INFO:
     INFO: Recoil spectra: dRdE_nucleon.dat in /Users/yourname/yourprocessfolder/DD_NR_spin0/output/run_01
     INFO:
@@ -138,17 +130,17 @@ where ``Model (All DM)`` refers to the DM-nucleon cross sections in case the DM 
 (default model parameters, with a DM mass of 10 GeV).
 Each cross section of the model (always all four; with a thermal fraction xsi < 1 also a ``Model (Thermal)`` column, xsi
 times ``Model (All DM)``) is compared with the limit of each experiment rescaled to the model (``ul`` = sigma / R, with
-R = expected signal of the model / signal of the published curve at its 90% CL limit): ``EXCLUDED`` if it is above at
+R = expected signal of the model / signal of the published limit at its 90% CL value, shown below the table): ``EXCLUDED`` if it is above at
 least one of them, ``ALLOWED`` if it is below all of them (no verdict for a zero cross section). LZ publishes SI,
-SD-neutron and SD-proton limits from the same data: R uses the curve whose reference model is closest to the signal of the
-model, here SI. PICO-60 (fluorine) gets the same treatment with its SD-proton curve, so it also constrains this SI-only
+SD-neutron and SD-proton limits from the same data: R uses the limit whose reference model is closest to the signal of the
+model, here SI. PICO-60 (fluorine) gets the same treatment with its SD-proton limit, so it also constrains this SI-only
 model, through its SI signal on fluorine. Since sigma > sigma / R means R > 1, all the nonzero cross sections get the same
 verdict.
-Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar curve (6.48e-47 at 10 GeV); the SD
+Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar limit (6.48e-47 at 10 GeV); the SD
 cross sections are zero and have no rescaled limit (``n/a``). With ``xlzd_limits`` the XLZD projection is added as a third
 column of limits, which does not enter the verdicts.
 The xenon neutrino fog is a reference boundary, not an exclusion limit. ``DD_limits.pdf`` in the run folder shows each of the
-four cross sections of the run against the rescaled limits (and the neutrino fog rescaled with the LZ factor) as a function of
+four cross sections of the run against the rescaled limits (and the neutrino fog rescaled in the same way) as a function of
 the DM mass, with the couplings of the point held fixed; ``MadDM_results.txt`` contains the same numbers (``R_DD_LZ``,
 ``R_DD_PICO`` and the table, -1 for no limit and -2 for n/a).
 
@@ -160,8 +152,7 @@ Each time you launch the same process, MadDM creates a new folder ``output/run_X
 
 In this folder, you will find the cross sections in a file named ``MadDM_results.txt``.
 
-With ``direct_mode = limit_and_rates`` (the default; type ``set limit`` to compute only the exclusion limits) you can also find
-the differential recoil rates in the ``dRdE_nucleon.dat`` file, which contains the differential recoil spectra vs energy
+You can also find the differential recoil rates in the ``dRdE_nucleon.dat`` file, which contains the differential recoil spectra vs energy
 for DM-nucleon interactions, one column per target chosen with ``direct_nucleon_targets`` in the ``maddm_card.dat``
 (one or more of ``xe``, ``ge``, ``ar``, ``f``; default ``xe``). The spectra are computed with the chiral EFT structure factors
 (``dd_nuclear_responses = chiral_eft``, the default; ``nreft`` gives the one-body NREFT responses with the
@@ -222,7 +213,7 @@ plot_dd_rates('./plot_data/dRdE_nucleon.dat')
 # :math:`t_i = (i + 1/2)\,\Delta t`, in days since March 22. The Earth velocity has modulus ``vEarth_mod`` (29.8 km/s
 # by default) and the time-dependent direction of Eq. 11 of arXiv:2105.00599; ``vMP``, ``vescape``, ``vSun_*`` and
 # ``rhoDM`` are those of the card, as for the annual-average rates. Each bin needs its own halo table, so the run is
-# slower for many bins. The modulation needs ``direct_mode = limit_and_rates``; the ratios R and the
+# slower for many bins. The ratios R and the
 # rescaled limits do not change (they always use the annual-average halo).
 #
 # The run folder then also contains:
@@ -365,10 +356,11 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 # To change this behavior, set ``direct_electron_mode`` to ``always`` in the ``maddm_card.dat`` file, which you can do by pressing 8 after launching the process.
 #
 # Once you are all set, you can run the process by pressing Enter. This module will compute the reference cross section :math:`\bar\sigma_e`
-# and compare it with the XENONnT limit, both as published and rescaled to the RAPIDD atomic responses, and, in their mass range, with the
-# DAMIC-M limit (published and rescaled to the RAPIDD silicon response) and the DarkSide-50 limit (published and rescaled; the rescaled
-# limits are also taken to the halo of the card, here the default SHM of the collaborations); with ``direct_mode = limit_and_rates``
-# it will also compute the DM-electron recoil rates and compare them with the XENON10 and XENON1T S2-only data.
+# and compare it with the published heavy-mediator limits of XENONnT, DAMIC-M and DarkSide-50 (in their mass range) and with the same
+# limits rescaled to the model (*), :math:`\bar\sigma_e/R`, with :math:`R = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})` the expected signal of
+# the model (its rates with the RAPIDD responses and the halo of the card) over the signal of the reference model of the collaboration
+# at the limit, in the signal window of each experiment; it will also compute the DM-electron recoil rates and compare them with the
+# XENON10 and XENON1T S2-only data.
 # Here we also ask for the silicon rates, with ``set direct_electron_targets xe, ar, si``.
 #
 # After running the above commands, the output will look like:
@@ -381,7 +373,7 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 #     ****** Direct detection (DM-electron):
 #     INFO: Cross section [cm^2]       Model (All DM)       Upper limit
 #     INFO:   Sigma_e_XENONnT          3.23e-43  ALLOWED       1.54e-41
-#     INFO:   Sigma_e_XENONnT (*)      3.23e-43  ALLOWED       3.01e-41
+#     INFO:   Sigma_e_XENONnT (*)      3.23e-43  ALLOWED       3.07e-41
 #     INFO:   Sigma_e_DAMIC-M          3.23e-43  ALLOWED       1.59e-37
 #     INFO:   Sigma_e_DAMIC-M (*)      3.23e-43  ALLOWED       2.02e-37
 #     INFO:   Sigma_e_DarkSide-50      3.23e-43  ALLOWED       2.73e-39
@@ -389,11 +381,19 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 #     INFO:   Sigma_e_XENON10 (**)     3.23e-43  ALLOWED       4.73e-38
 #     INFO:   Sigma_e_XENON1T (**)     3.23e-43  ALLOWED       3.04e-40
 #     INFO:
-#     INFO:   (*)  = rescaled to the RAPIDD atomic responses and to the halo of the card
+#     INFO:   (*)  = rescaled to the model: sigma_e/R_DD_e, R_DD_e = N_model/N_ref(sigma_lim); N_model from the rates of the model with the halo of the card, N_ref from the inputs of the collaboration (responses, halo, efficiency)
 #     INFO:   (**) = from the recoil spectrum of the model and the S2-only data
 #     INFO:
 #     INFO: Neutrino fog (xenon, silicon, argon): reference boundary, NOT an exclusion limit.
-#     INFO:   ...
+#     INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/DirectDetectionPlots
+#     INFO:     Sigma_e_fog_Xe = 2.88e-42
+#     INFO:     Sigma_e_fog_Si = 1.57e-43
+#     INFO:     Sigma_e_fog_Ar = 3.70e-42
+#     INFO:
+#     INFO:   Exp. signal / signal at Sigma_fog       Model (All DM)
+#     INFO:   R_fog_e_Xe                              6.68e-02  BELOW THE FOG
+#     INFO:   R_fog_e_Si                              1.67e+00  WITHIN REACH
+#     INFO:   R_fog_e_Ar                              8.74e-02  BELOW THE FOG
 #     INFO:
 #     INFO: Recoil spectra: dRdE_electron.dat, dRdne_electron_XENON10.dat, dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat, dRdE_electron_Si.dat, dRdQ_electron_Si.dat in /Users/yourname/yourprocessfolder/DD_ER_spin0/output/run_01
 #     INFO:
@@ -401,13 +401,15 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 #
 # where ``Model (All DM)`` refers to the reference DM-electron cross section in case the DM particle contributes to the entire dark matter density of the universe,
 # ``ALLOWED`` indicates that the model is consistent with the corresponding upper limit, shown in the last column. The published and rescaled
-# limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same data (the rescaled ones use the RAPIDD atomic and silicon responses
-# and the halo of the card, as the rates; for DarkSide-50 only the halo differs, so with the default SHM the two coincide). The XENON10 limit is the cross section
+# limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same data: the rescaled ones compare the expected signal of the model
+# (RAPIDD responses, halo of the card) with the signal of the reference model of the collaboration (XENONnT: the ionization form factors of
+# Essig et al., with efficiency 1 because the ER signal efficiency has not been reported yet; DAMIC-M: QCDark1; DarkSide-50: the same argon
+# responses as RAPIDD, so with the default SHM the two coincide). The ratios ``R_DD_e_<experiment>`` are in ``MadDM_results.txt``. The XENON10 limit is the cross section
 # for which the p-value of the most constraining S2 bin falls below 0.1; the p-value itself is written in ``MadDM_results.txt``.
 # The XENON1T limit is defined in the same way from the XENON1T S2-only data (one region of interest per DM mass,
 # with the published background); both p-values are written in ``MadDM_results.txt``.
 # XENON10 and XENON1T are weaker than XENONnT, DAMIC-M and DarkSide-50, but they are the only tests computed from the
-# recoil spectrum of the model, valid for any operator; the other limits are published curves for sigma_e with a heavy mediator.
+# recoil spectrum of the model, valid for any operator; the other limits are published for sigma_e with a heavy mediator.
 #
 # Results
 # -------
@@ -419,11 +421,11 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 #
 # The raw output of the Fortran module of MadDM, such as the DM mass and the effective DM-electron couplings, is in the ``maddm.out`` file.
 #
-# With ``direct_mode = limit_and_rates`` (the default) you can also find the differential recoil spectra vs energy in ``dRdE_electron.dat``
+# You can also find the differential recoil spectra vs energy in ``dRdE_electron.dat``
 # (for each atom of ``direct_electron_targets``, ``xe`` and/or ``ar``, the rate summed over the shells and then the rate of each shell)
 # and, for Xenon, the rate vs the number of electrons with the XENON10 ionization model, before the S2 response, in ``dRdne_electron_XENON10.dat``
 # (events per kg and day, total and per shell), and the number of events vs scintillation signal in ``dRdS2_electron_XENON10.dat`` and ``dRdS2_electron_XENON1T.dat``.
-# With ``direct_mode = limit`` (``set limit``) only sigma_e and the published limits (XENONnT, DAMIC-M, DarkSide-50) are computed: the XENON10 and XENON1T results need the Xenon rates.
+# The xenon, silicon and argon rates are always computed (they enter the ratios R); ``direct_electron_targets`` selects the files written.
 # For silicon (``si``) the rate is in ``dRdE_electron_Si.dat``, versus the deposited energy (0.1 to 50 eV), and in ``dRdQ_electron_Si.dat``,
 # per number of electron-hole pairs (Ramanathan-Kurinsky ionization probabilities at 100 K), the quantity measured by skipper-CCD
 # experiments such as DAMIC-M and SENSEI.

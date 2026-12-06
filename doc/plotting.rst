@@ -10,7 +10,7 @@ results. ``spectra`` also keeps the available indirect spectra and
 figures. ``all`` also keeps the detailed recoil products and event
 samples. The retention mode does not change the numerical scan results.
 
-With ``direct_mode = limit_and_rates``, direct detection runs write the
+Direct detection runs write the
 recoil spectra, one column per target selected in the ``maddm_card``:
 ``dRdE_nucleon.dat`` (nuclear recoils, ``direct_nucleon_targets``) and
 ``dRdE_electron.dat`` (electron recoils, ``direct_electron_targets``;
@@ -36,11 +36,13 @@ one curve per target). With ``direct_nucleon``, ``DD_limits.pdf``
 shows the four cross sections of the run (SI and SD, proton and
 neutron, one panel each) against the limits of LZ, PICO-60 and the XLZD
 projection (``xlzd_limits = 200ty`` or ``1000ty``, off by default)
-rescaled to the model (:math:`\sigma_X/R` on a mass grid up to 10 times the
-DM mass, with the couplings of the point held fixed) and the xenon
-neutrino fog rescaled with the LZ factor, all at ``rhoDM``; the published
-curves are drawn in grey. The curves are saved in ``DD_limits.json``
-(``rescaled_curves``; ``curves`` holds the published limits). The neutrino-fog
+rescaled to the model (:math:`\sigma_X/R`, :math:`R = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})`,
+on a mass grid up to 10 times the DM mass, with the couplings of the
+point held fixed) and the xenon neutrino fog rescaled in the same way,
+all at ``rhoDM``; the published limits are drawn in grey. The values are
+saved in ``DD_limits.json`` (``rescaled_limits``, ``rescaled_fog``;
+``limits`` and ``fog`` hold the published limits and the fog). Files
+written before the ratios of event counts are not plotted. The neutrino-fog
 tables (O'Hare, arXiv:2109.03116) are downloaded when the direct-detection
 diagrams are generated, or with ``install neutrino_fog``; ``launch`` never
 downloads them. The antiproton comparison shows the secondary,
@@ -73,10 +75,10 @@ the GCE best fit, theoretical rates and branching fractions, nuclear
 and electron-recoil cross sections and bounds, relic density, freeze-out
 rates, and antideuteron counts. For nuclear recoils it plots the ratios
 ``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XLZD`` and ``R_fog_Xe`` against the
-exclusion threshold :math:`R=1`, and the four cross sections of the
-model; older scan tables are plotted as before (equivalent cross
-sections, or proton and neutron cross sections, against the published
-limits). It can locate the
+exclusion threshold :math:`R=1`, the four cross sections of the
+model, and the cross sections against the limits rescaled to the model,
+:math:`\sigma_X/R` (``dd_comparison``); scan tables written before the
+ratios get no DM-nucleon plots. It can locate the
 lowest chi-square GCE point and integrate the saved source spectra
 for multiplicities. For multiplicities, retain spectra during the
 scan. Missing observables are omitted.

@@ -57,11 +57,13 @@ The cosine ``halo_lmc_cosb`` (default −0.71) is the angle between the
 stream and the laboratory velocity; it enters only the recoil rates, since
 the annihilation depends only on the stream speed.
 
-The published direct-detection limits assume the default SHM. The
-ratios R of the DM-nucleon verdicts (and the limits rescaled to the
-model) compute the signal of the model with the halo of the card and the
-signal of the reference models of the published curves with the
-default SHM, so they include the effect of a different halo.
+The published direct-detection limits assume the halo of each
+collaboration (the default SHM, except PICO-60). The ratios R of the
+DM-nucleon and DM-electron verdicts (and the limits rescaled to the
+model) compute the signal of the model with the halo of the card and
+the signal of the reference model of each published limit with the halo
+of the collaboration (in the reference-count tables of RAPIDD), so they
+include the effect of a different halo.
 
 For annihilation, MadDM draws two independent velocities
 from the same Galactic distribution and integrates the cross section

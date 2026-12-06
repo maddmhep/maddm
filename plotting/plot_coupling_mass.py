@@ -423,7 +423,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_XENONnT'])
     if electron_limit_column and electron_limit_column not in electron_limits:
         electron_limits.append(electron_limit_column)
-    # The published and rescaled curves of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same experiment: only
+    # The published and rescaled limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same experiment: only
     # one of each pair enters the exclusion envelope: the rescaled ones (default), the published ones if the selected
     # XENONnT column is the published one (the other member of a pair if one is missing).
     use_rescaled = bool(primary_electron) and primary_electron.endswith('_rescaled')
