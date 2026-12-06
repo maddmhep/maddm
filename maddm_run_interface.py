@@ -4591,76 +4591,77 @@ class MADDMRunCmd(cmd.CmdShell):
             return 'no limit'
         return '%.2e' % value
 
-    def dd_rescaled_curves(self, mdm, m_max, npoints=25):
-        """rescaled_curves of DD_limits.json: for each experiment the limits sigma_X/R_E(m) of the four cross
-        sections on a log grid of DM masses from the lowest tabulated mass of the experiment to m_max, holding the
-        alphas of the point fixed (R_E and sigma_X recomputed at each mass), and the xenon neutrino fog rescaled with
-        the LZ factor (fog of the LZ curve times sigma_X/sigma_eq). Values <= 0 are null."""
+    def dd_rescaled_limits(self, mdm, m_max, npoints=25):
+        """(rescaled_limits, rescaled_fog) of DD_limits.json: for each experiment the limits sigma_X/R_E(m) of the four
+        cross sections on a log grid of DM masses from the lowest tabulated mass of the experiments to m_max, holding
+        the alphas of the point fixed (R_E and sigma_X recomputed at each mass from the model rates and the reference
+        tables), and the xenon neutrino fog sigma_X/R_fog_Xe(m) (fog of the reference model of R_LZ). Values <= 0 are
+        null."""
         rho = self.maddm_card['rhoDM']
         self.limits.set_rhoDM(rho)
         xlzd = self.xlzd_exposure()
         lows = []
         for exp in self.dd_experiments():
-            for curve, key in self.limits.DD_LIMIT_KEYS[exp].items():
+            for limit, key in self.limits.DD_LIMIT_KEYS[exp].items():
                 key = self.limits._xlzd_key(key, 'XLZD_' + xlzd) if exp == 'XLZD' else key
                 if key in self.limits._dd_limit_mdm:
                     lows.append(float(np.min(self.limits._dd_limit_mdm[key])))
         m_end = min(float(m_max), self.limits.DD_EXTRAPOLATION_MAX)
         if not lows or min(lows) >= m_end:
-            return []
+            return [], []
         masses = np.geomspace(min(lows), m_end, npoints)
-        curves = collections.OrderedDict((exp, dict(mass=[], curve=[], sigma=dict((X, []) for X in DD_MODEL_KEYS)))
+        series = collections.OrderedDict((exp, dict(mass=[], limit=[], sigma=dict((X, []) for X in DD_MODEL_KEYS)))
                                          for exp in self.dd_experiments() + ['fog'])
         positive = lambda v: float(v) if v is not None and np.isfinite(v) and v > 0 else None
         for m in masses:
-            inputs, sigma = self.dd_rescaling_point(float(m))
-            if inputs is None:
-                return []
-            limits = collections.OrderedDict((exp, self.limits.dd_limits_at(float(m), exp, xlzd, quiet=True))
-                                             for exp in self.dd_experiments())
-            out = dd_rescaled_results(inputs, limits, sigma)
+            counts, sigma = self.dd_rescaling_point(float(m))
+            if counts is None:
+                return [], []
+            published = collections.OrderedDict((exp, self.limits.dd_limits_at(float(m), exp, xlzd, quiet=True))
+                                                for exp in self.dd_experiments())
+            out = dd_rescaled_results(counts, published, sigma)
             for exp in self.dd_experiments():
-                c = curves[exp]
-                c['mass'].append(float(m)); c['curve'].append(out['DD_%s_curve' % exp])
+                c = series[exp]
+                c['mass'].append(float(m)); c['limit'].append(out['DD_%s_limit' % exp])
                 for X in DD_MODEL_KEYS:
                     c['sigma'][X].append(positive(out['lim_sigmaN_%s_resc_%s' % (X, exp)]))
-            # neutrino fog rescaled with the LZ factor (the fog of the same curve as R_LZ)
+            # neutrino fog of the reference model of R_LZ: sigma_X / R_fog_Xe
+            limit = out['DD_LZ_limit']
             fog = direct_references.evaluate(float(m), rhoDM=rho)
-            curve = out['DD_LZ_curve']
-            seq = inputs['LZ']['sigma_eq'].get(curve, float('nan')) if curve else float('nan')
-            f = fog.get('SigmaN_fog_' + curve, -1.) if curve else -1.
-            c = curves['fog']
-            c['mass'].append(float(m)); c['curve'].append(curve)
+            R = dd_fog_ratio(counts.get('fog'), limit, fog.get('SigmaN_fog_' + limit, -1.) if limit else -1.)
+            c = series['fog']
+            c['mass'].append(float(m)); c['limit'].append(limit)
             for X in DD_MODEL_KEYS:
-                ok = f > 0 and np.isfinite(seq) and seq > 0 and sigma[X] > 0
-                c['sigma'][X].append(positive(f * sigma[X] / seq) if ok else None)
-        result = []
-        for exp, c in curves.items():
+                c['sigma'][X].append(positive(dd_rescaled_limit(sigma[X], R)))
+        rescaled_limits, rescaled_fog = [], []
+        for exp, c in series.items():
             if exp == 'fog':
-                label, style = 'Xe neutrino fog (LZ rescaling)', 'fog'
+                label, style = 'Xe neutrino fog', 'fog'
             elif exp == 'XLZD':
                 label, style = 'XLZD %s (projected)' % xlzd.replace('ty', ' t yr'), 'projection'
             else:
                 label, style = DD_EXPERIMENTS[exp][0], 'limit'
-            result.append(dict(experiment=exp, label=label, style=style, **c))
-        return result
+            entry = dict(experiment=exp, label=label, style=style, **c)
+            (rescaled_fog if exp == 'fog' else rescaled_limits).append(entry)
+        return rescaled_limits, rescaled_fog
 
     def write_dd_limits(self, directory):
-        """DD_limits.json of the run: the DM-nucleon limits (LZ, PICO-60, the XLZD projection when xlzd_limits is
-        200ty or 1000ty) and the xenon neutrino fog as functions of the DM mass, all at the rhoDM of the card, with
-        the cross sections of the point (plotted in DD_limits.pdf by run_products)."""
+        """DD_limits.json of the run: the cross sections of the point (predictions), the published DM-nucleon limits
+        (limits: LZ, PICO-60, the XLZD projection when xlzd_limits is 200ty or 1000ty), the xenon neutrino fog (fog),
+        and as functions of the DM mass the limits and the fog rescaled to the model (rescaled_limits, rescaled_fog:
+        sigma_X/R), all at the rhoDM of the card (plotted in DD_limits.pdf by run_products)."""
         import json
         mdm = self.param_card.get_value('mass', self.proc_characteristics['dm_candidate'][0])
         rho = self.maddm_card['rhoDM']
         self.limits.set_rhoDM(rho)
-        # the limit curves reach 10 mDM (with the extrapolation of _dd_limit above the tables)
+        # the limits reach 10 mDM (with the extrapolation of _dd_limit above the tables)
         m_max = 10. * mdm
-        curves = []
+        limits = []
         def add(kind, nucleons, label, style, key):
-            curve = self.limits.dd_limit_table(key, m_max)
-            if curve is not None:
-                curves.append(dict(kind=kind, nucleons=nucleons, label=label, style=style,
-                                   mass=curve[0], sigma=curve[1], table_max=curve[2]))
+            table = self.limits.dd_limit_table(key, m_max)
+            if table is not None:
+                limits.append(dict(kind=kind, nucleons=nucleons, label=label, style=style,
+                                   mass=table[0], sigma=table[1], table_max=table[2]))
         add('SI', 'pn', 'LZ (2024)', 'limit', 'si')
         add('SD', 'p', 'PICO-60 (2019)', 'limit', 'sd_proton')
         add('SD', 'p', 'LZ (2024)', 'limit', 'sd_proton_lz')
@@ -4671,24 +4672,25 @@ class MADDMRunCmd(cmd.CmdShell):
             add('SI', 'pn', label, 'projection', 'si_xlzd_' + xlzd)
             add('SD', 'p', label, 'projection', 'sd_proton_xlzd_' + xlzd)
             add('SD', 'n', label, 'projection', 'sd_neutron_xlzd_' + xlzd)
+        fog = []
         for key, (mass, sigma) in direct_references.fog_tables(rho).items():
             kind, nucleons = {'SigmaN_fog_SI': ('SI', 'pn'), 'SigmaN_fog_SD_p': ('SD', 'p'),
                               'SigmaN_fog_SD_n': ('SD', 'n')}[key]
-            curves.append(dict(kind=kind, nucleons=nucleons, label='Xe neutrino fog', style='fog',
-                               mass=mass, sigma=sigma, table_max=mass[-1]))
+            fog.append(dict(kind=kind, nucleons=nucleons, label='Xe neutrino fog', style='fog',
+                            mass=mass, sigma=sigma, table_max=mass[-1]))
+        rescaled_limits, rescaled_fog = self.dd_rescaled_limits(mdm, m_max)
         data = dict(mDM=mdm, rhoDM=rho, xsi=self.last_results.get('xsi', 1.), xlzd_limits=xlzd or 'off',
-                    predictions={k: self.last_results.get('sigmaN_' + k, -1.) for k in ('SI_p', 'SI_n', 'SD_p', 'SD_n')},
-                    predictions_eq={k[:-3]: self.last_results.get('sigmaN_' + k, -1.) for k in DD_EQUIVALENT_KEYS},
-                    curves=curves,
-                    rescaled_curves=self.dd_rescaled_curves(mdm, m_max),
+                    predictions={k: self.last_results.get('sigmaN_' + k, -1.) for k in DD_MODEL_KEYS},
+                    limits=limits, fog=fog, rescaled_limits=rescaled_limits, rescaled_fog=rescaled_fog,
                     notes=['predictions: the cross sections of the model (sigma_SI_p, sigma_SI_n, sigma_SD_p, '
-                           'sigma_SD_n), compared with rescaled_curves: the limits of each experiment rescaled to the '
-                           'model, sigma_X/R with R = N_model/N_ref(sigma_lim) = sigma_eq/sigma_lim (RAPIDD chiral EFT, '
-                           'alphas held fixed, R recomputed at each mass; null where undefined); the Xe neutrino fog '
-                           'is rescaled with the LZ factor. PICO-60: 19F with a step efficiency at 3.29 keV, reference '
-                           'model one-body NREFT (Fitzpatrick et al.) with the PICO-60 halo, as in the published limit.',
-                           'predictions_eq: cross sections equivalent to the model in LZ (reference models of the '
-                           'published LZ curves), kept for compatibility; curves: the published limits.',
+                           'sigma_SD_n), compared with rescaled_limits: the published limits of each experiment '
+                           'rescaled to the model, sigma_X/R with R = N_model/N_ref(sigma_lim) (N_model: RAPIDD chiral '
+                           'EFT with the halo of the card, alphas held fixed, recomputed at each mass; N_ref: the '
+                           'reference-count tables of RAPIDD, built with the inputs of each collaboration; null where '
+                           'undefined; field limit: the published limit used). rescaled_fog: sigma_X/R_fog_Xe, with '
+                           'the fog of the reference model of R_LZ. PICO-60: 19F with a step efficiency at 3.29 keV, '
+                           'reference model one-body NREFT (Fitzpatrick et al.) with the PICO-60 halo.',
+                           'limits: the published limits; fog: the xenon neutrino fog.',
                            'Limits rescaled by 0.3/rhoDM; above table_max they are extrapolated as sigma(m_max)*mDM/m_max.',
                            'XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309 (projected median 90% CL).',
                            'Neutrino fog: ' + direct_references.FOG_SOURCE + '; reference, not an exclusion.'])

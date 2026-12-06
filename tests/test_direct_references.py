@@ -57,8 +57,8 @@ class ReferenceTests(unittest.TestCase):
         # launch never downloads
         self.assertEqual(calls(run, 'install_neutrino_fog'), [])
         # the fog is computed in the `if self.mode['direct_nucleon']:` block only
-        # (besides the rescaled fog of DD_limits.json, dd_rescaled_curves, written only for direct_nucleon)
-        grid = next(n for n in ast.walk(run) if isinstance(n, ast.FunctionDef) and n.name == 'dd_rescaled_curves')
+        # (besides the rescaled fog of DD_limits.json, dd_rescaled_limits, written only for direct_nucleon)
+        grid = next(n for n in ast.walk(run) if isinstance(n, ast.FunctionDef) and n.name == 'dd_rescaled_limits')
         evaluate = [n for n in calls(run, 'evaluate') if isinstance(n.func.value, ast.Name)
                     and n.func.value.id == 'direct_references' and n not in list(ast.walk(grid))]
         self.assertEqual(len(evaluate), 1)
@@ -482,63 +482,69 @@ class ReferenceTests(unittest.TestCase):
         import run_products
         with tempfile.TemporaryDirectory() as folder:
             root = self.fog_root(folder)
-            scope = self.run_scope('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_curves',
+            scope = self.run_scope('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_limits',
                                    json=json, direct_references=types.SimpleNamespace(
-                                       curves=lambda rho: refs.curves(rho, root=root),
+                                       fog_tables=lambda rho: refs.fog_tables(rho, root=root),
                                        evaluate=lambda m, rhoDM: refs.evaluate(m, rhoDM=rhoDM, root=root),
                                        FOG_SOURCE=refs.FOG_SOURCE))
             def point(self, m):
-                # constant R = 2 (LZ, SI curve), 0.5 (PICO), sigma_X fixed
-                lz = {'SI': 2e-47, 'SD_n': 1e-41, 'SD_p': 1e-40}
-                return ({'LZ': {'sigma_eq': lz, 'curves': ('SI', 'SD_n', 'SD_p')},
-                         'PICO': {'sigma_eq': {'SD_p': 1e-41}, 'curves': ('SD_p',)}},
+                # constant counts: R_LZ = 2/(1e47 lim_SI) on the SI limit, R_PICO = 1/(1e41 lim_PICO); sigma_X fixed
+                return ({'LZ': {'model': 2., 'ref_per_sigma': {'SI': 1e47, 'SD_n': 2e41, 'SD_p': 2e40},
+                                'limits': ('SI', 'SD_n', 'SD_p')},
+                         'PICO': {'model': 1., 'ref_per_sigma': {'SD_p': 1e41}, 'limits': ('SD_p',)},
+                         'fog': {'model': 3., 'ref_per_sigma': {'SI': 1e48, 'SD_n': 1e42, 'SD_p': 1e41}}},
                         {'SI_p': 1e-47, 'SI_n': 1.1e-47, 'SD_p': 1e-42, 'SD_n': 0.})
             h = types.SimpleNamespace(maddm_card={'rhoDM': .6, 'xlzd_limits': '1000ty'},
                                       proc_characteristics={'dm_candidate': [1000022]},
                                       param_card=types.SimpleNamespace(get_value=lambda *a: 50.),
                                       last_results={'xsi': .5, 'sigmaN_SI_p': 1e-47, 'sigmaN_SI_n': 1.1e-47,
-                                                    'sigmaN_SD_p': 1e-42, 'sigmaN_SD_n': -1.,
-                                                    'sigmaN_SI_eq': 9e-48, 'sigmaN_SD_n_eq': 2e-42,
-                                                    'sigmaN_SD_p_eq': 5e-41},
+                                                    'sigmaN_SD_p': 1e-42, 'sigmaN_SD_n': -1.},
                                       limits=scope['ExpConstraints']())
             h.limits.load_constraints()
             h.dd_rescaling_point = types.MethodType(point, h)
-            for name in ('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_curves'):
+            for name in ('write_dd_limits', 'xlzd_exposure', 'dd_experiments', 'dd_rescaled_limits'):
                 setattr(h, name, types.MethodType(scope[name], h))
             out = Path(folder)/'run_01'; out.mkdir()
             h.write_dd_limits(str(out))
-            data = json.loads((out/'DD_limits.json').read_text())
+            text = (out/'DD_limits.json').read_text()
+            data = json.loads(text)
+            self.assertEqual(set(data), {'mDM', 'rhoDM', 'xsi', 'xlzd_limits', 'predictions', 'limits', 'fog',
+                                         'rescaled_limits', 'rescaled_fog', 'notes'})
+            self.assertNotIn('curve', text); self.assertNotIn('equivalent', text)
             self.assertEqual(data['rhoDM'], .6)
-            self.assertEqual(data['predictions_eq'], {'SI': 9e-48, 'SD_n': 2e-42, 'SD_p': 5e-41})
-            labels = {(c['kind'], c['nucleons'], c['label']) for c in data['curves']}
+            labels = {(c['kind'], c['nucleons'], c['label']) for c in data['limits']}
             self.assertIn(('SI', 'pn', 'LZ (2024)'), labels)
-            self.assertIn(('SI', 'pn', 'Xe neutrino fog'), labels)
-            fog = next(c for c in data['curves'] if c['style'] == 'fog' and c['kind'] == 'SI')
+            fog = next(c for c in data['fog'] if c['kind'] == 'SI')
             np.testing.assert_allclose(fog['sigma'], [.5e-40, .5e-44])
-            resc = {c['experiment']: c for c in data['rescaled_curves']}
-            self.assertEqual(set(resc), {'LZ', 'PICO', 'XLZD', 'fog'})
+            resc = {c['experiment']: c for c in data['rescaled_limits']}
+            self.assertEqual(set(resc), {'LZ', 'PICO', 'XLZD'})
             lz = resc['LZ']
             self.assertLessEqual(len(lz['mass']), 25)
             self.assertAlmostEqual(lz['mass'][-1], 500.)
-            # LZ: sigma_X / R with R = sigma_eq/lim_SI at each mass; the zero cross section is omitted (null)
+            # LZ: sigma_X / R with R = N_model / (lim_SI N_ref/sigma) at each mass; the zero cross section is null
             lim_si = [h.limits.SI_max(m) for m in lz['mass']]
             self.assertEqual([v is None for v in lz['sigma']['SI_n']], [l <= 0 for l in lim_si])
             np.testing.assert_allclose([v for v in lz['sigma']['SI_n'] if v is not None],
-                                       [1.1e-47*l/2e-47 for l in lim_si if l > 0], rtol=1e-10)
+                                       [1.1e-47*l*1e47/2. for l in lim_si if l > 0], rtol=1e-10)
             self.assertTrue(all(v is None for v in lz['sigma']['SD_n']))
-            self.assertEqual(lz['curve'][-1], 'SI')
-            # the fog rescaled with the LZ factor: fog_SI * sigma_X / sigma_eq_SI
-            f = resc['fog']
+            self.assertEqual(lz['limit'][-1], 'SI')
+            # the fog: sigma_X / R_fog_Xe, R_fog_Xe = N_model^fog / (fog_SI N_ref^fog/sigma) on the limit of R_LZ
+            f = data['rescaled_fog'][0]
             i = int(np.argmin(np.abs(np.array(f['mass']) - 10.)))
-            self.assertAlmostEqual(f['sigma']['SI_p'][i] / (refs.evaluate(f['mass'][i], rhoDM=.6, root=root)
-                                                            ['SigmaN_fog_SI'] * 1e-47/2e-47), 1., places=8)
-            # the four model points against the rescaled curves, also without the published curves
+            fog_si = refs.evaluate(f['mass'][i], rhoDM=.6, root=root)['SigmaN_fog_SI']
+            self.assertAlmostEqual(f['sigma']['SI_p'][i] / (1e-47 * fog_si * 1e48 / 3.), 1., places=8)
+            # the four model points against the rescaled limits, also without the published limits
             from plotting import signal_plots
-            self.assertTrue(signal_plots.dd_limits_plot(dict(data, curves=[]), str(out/'only_rescaled.pdf')))
+            self.assertTrue(signal_plots.dd_limits_plot(dict(data, limits=[]), str(out/'only_rescaled.pdf')))
             self.assertEqual(signal_plots.dd_rescaled_series(data, 'SI_n')[0]['label'], 'LZ 2024')
+            self.assertFalse(hasattr(signal_plots, 'dd_limits_plot_published'))
             run_products.write_run_products(out, recoil=True)
             self.assertTrue((out/'DD_limits.pdf').is_file())
             self.assertIn('DD_limits.pdf', (out/'README.md').read_text())
+            # an old DD_limits.json (curves, rescaled_curves): no plot, no file
+            old = dict(mDM=50., rhoDM=.3, predictions={}, curves=data['limits'], rescaled_curves=[])
+            self.assertFalse(signal_plots.dd_limits_plot(old, str(out/'old.pdf')))
+            self.assertFalse((out/'old.pdf').exists())
 
     def test_set_dd_limits_keeps_values_and_rejects_files(self):
         """set dd_si_limits / dd_sd_limits: <value> <width> of the gaussian likelihood; a limit file was removed"""

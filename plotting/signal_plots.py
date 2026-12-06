@@ -198,10 +198,10 @@ DD_RESCALED_STYLE = {'LZ': ('#1c6ba0', '-'), 'PICO': ('#d7902a', '-'), 'XLZD': (
 
 
 def dd_rescaled_series(result, key):
-    """[{label, color, ls, mass, sigma}] of the rescaled limits of the model cross section key (SI_p, SI_n, SD_p,
-    SD_n) in DD_limits.json (rescaled_curves), without the undefined (null or <= 0) values"""
+    """[{label, color, ls, mass, sigma}] of the rescaled limits and fog of the model cross section key (SI_p, SI_n,
+    SD_p, SD_n) in DD_limits.json (rescaled_limits, rescaled_fog), without the undefined (null or <= 0) values"""
     series = []
-    for c in result.get('rescaled_curves', []):
+    for c in list(result.get('rescaled_limits', [])) + list(result.get('rescaled_fog', [])):
         m = np.asarray(c['mass'], float)
         y = np.asarray([np.nan if v is None else v for v in c['sigma'].get(key, [])], float)
         if len(y) != len(m):
@@ -217,13 +217,13 @@ def dd_rescaled_series(result, key):
 def dd_limits_plot(data, output):
     """The four DM-nucleon cross sections of the model (one panel each: SI_p, SI_n, SD_p, SD_n; markers at mDM,
     hollow for the thermal fraction) against the limits of LZ, PICO-60 and the XLZD projection rescaled to the model
-    (sigma_X/R, rescaled_curves of DD_limits.json) and the xenon neutrino fog rescaled with the LZ factor; the
-    published curves of the same kind are drawn faint for reference. Files without rescaled_curves are plotted as
-    before (dd_limits_plot_published)."""
+    (sigma_X/R, rescaled_limits of DD_limits.json) and the xenon neutrino fog rescaled in the same way (rescaled_fog);
+    the published limits of the same kind are drawn faint for reference. Returns False (and writes nothing) for a
+    file without rescaled_limits (written before the ratios of event counts)."""
     import json
     result = json.loads(Path(data).read_text()) if not isinstance(data, dict) else data
-    if 'rescaled_curves' not in result:
-        return dd_limits_plot_published(result, output)
+    if 'rescaled_limits' not in result:
+        return False
     quiet_plot_logging()
     import matplotlib
     matplotlib.use('Agg')
@@ -232,25 +232,24 @@ def dd_limits_plot(data, output):
     mdm, xsi = float(result['mDM']), float(result.get('xsi', 1.))
     fig, axs = plt.subplots(2, 2, figsize=(13., 10.), constrained_layout=True)
     plotted = False
-    # mass range of the rescaled curves (the published curves are clipped to it)
-    grid = [m for c in result['rescaled_curves'] for m in c['mass']]
+    # mass range of the rescaled limits (the published limits are clipped to it)
+    grid = [m for c in result['rescaled_limits'] for m in c['mass']]
     m_lo, m_hi = (min(grid), max(grid)) if grid else (0., np.inf)
     for ax, (key, kind, nucleons, name) in zip(axs.ravel(), DD_MODEL_PANELS):
         ax.set_xscale('log'); ax.set_yscale('log')
         ax.grid(which='major', alpha=.35); ax.grid(which='minor', alpha=.12)
         ax.tick_params(which='both', direction='in', top=True, right=True)
-        for curve in result.get('curves', []):
-            # published curves of the same kind, faint (their reference model is not the model)
-            if curve['kind'] != kind or curve['style'] == 'fog' or (kind == 'SD' and curve['nucleons'] != nucleons):
+        for table in result.get('limits', []):
+            # published limits of the same kind, faint (their reference model is not the model)
+            if table['kind'] != kind or (kind == 'SD' and table['nucleons'] != nucleons):
                 continue
-            m, y = np.asarray(curve['mass'], float), np.asarray(curve['sigma'], float)
+            m, y = np.asarray(table['mass'], float), np.asarray(table['sigma'], float)
             ok = np.isfinite(m) & np.isfinite(y) & (m >= m_lo) & (m <= m_hi) & (y > 0)
             if np.any(ok):
-                ax.plot(m[ok], y[ok], color='#bbbbbb', lw=.9, ls='--' if curve['style'] == 'projection' else '-',
+                ax.plot(m[ok], y[ok], color='#bbbbbb', lw=.9, ls='--' if table['style'] == 'projection' else '-',
                         zorder=1)
         for c in dd_rescaled_series(result, key):
-            ax.plot(c['mass'], c['sigma'], color=c['color'], ls=c['ls'], lw=1.9,
-                    label=c['label'] if 'rescaling' in c['label'] else c['label'] + ' (rescaled)')
+            ax.plot(c['mass'], c['sigma'], color=c['color'], ls=c['ls'], lw=1.9, label=c['label'] + ' (rescaled)')
             plotted = True
         sigma = float(result['predictions'].get(key, -1.) if result['predictions'].get(key) is not None else -1.)
         if np.isfinite(sigma) and sigma > 0:
@@ -270,92 +269,11 @@ def dd_limits_plot(data, output):
             ax.legend(loc='best', frameon=False, fontsize=8)
     fig.supxlabel('Rescaled limits: published 90% CL limits rescaled to the model, $\\sigma_X/R$ with '
                   '$R = N_{\\rm model}/N_{\\rm ref}(\\sigma_{\\rm lim})$ (couplings of the point held fixed); grey: published '
-                  'curves (reference models). PICO-60: 19F, step efficiency at 3.29 keV.\n'
-                  'Neutrino fog: O’Hare (2021), arXiv:2109.03116, rescaled with the LZ factor; reference, not an exclusion.',
-                  fontsize=8)
+                  'limits (reference models). PICO-60: 19F, step efficiency at 3.29 keV.\n'
+                  'Neutrino fog: O’Hare (2021), arXiv:2109.03116, rescaled with $R_{\\rm fog} = N_{\\rm model}/N_{\\rm ref}'
+                  '(\\sigma_{\\rm fog})$; reference, not an exclusion.', fontsize=8)
     if plotted:
         fig.savefig(output, format='pdf', dpi=600)
     plt.close(fig)
     return plotted
 
-
-def dd_limits_plot_published(data, output):
-    """SI (left) and SD (right) DM-nucleon cross sections of the run (markers at mDM, hollow for the
-    thermal fraction) against the limits, the XLZD projection and the xenon neutrino fog of DD_limits.json:
-    the equivalent cross sections (predictions_eq) on the xenon curves and sigma_SD_p on the PICO-60 curve
-    (sigma_p, sigma_n for the files written before predictions_eq existed).
-    Above the highest tabulated mass the extrapolated limits are drawn thinner."""
-    import json
-    result = json.loads(Path(data).read_text()) if not isinstance(data, dict) else data
-    quiet_plot_logging()
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.family':'DejaVu Sans','font.size':11,'pdf.fonttype':42,'savefig.dpi':600})
-    mdm, xsi = float(result['mDM']), float(result.get('xsi', 1.))
-    colors = {('SI','pn'): '#1c6ba0', ('SD','p'): '#c2542e', ('SD','n'): '#27824d'}
-    styles = {'limit': '-', 'projection': '--', 'fog': ':'}
-    fig, axs = plt.subplots(1, 2, figsize=(13., 5.6), constrained_layout=True)
-    plotted = False
-    for ax, kind in zip(axs, ('SI', 'SD')):
-        ax.set_xscale('log'); ax.set_yscale('log')
-        ax.grid(which='major', alpha=.35); ax.grid(which='minor', alpha=.12)
-        ax.tick_params(which='both', direction='in', top=True, right=True)
-        seen = {}
-        for curve in result['curves']:
-            if curve['kind'] != kind:
-                continue
-            m, s = np.asarray(curve['mass'], float), np.asarray(curve['sigma'], float)
-            ok = np.isfinite(m) & np.isfinite(s) & (m > 0) & (s > 0)
-            if not np.any(ok):
-                continue
-            m, s = m[ok], s[ok]
-            color = '#777777' if curve['style'] == 'fog' else colors.get((kind, curve['nucleons']), '#444444')
-            if kind == 'SD' and curve['label'].startswith('PICO'):
-                color = '#d7902a'
-            target = {'pn': '', 'p': ' proton', 'n': ' neutron'}[curve['nucleons']]
-            label = curve['label'] + ('; ' + kind + target if kind == 'SD' else '')
-            ls = styles.get(curve['style'], '-')
-            tab = m <= curve['table_max']
-            ax.plot(m[tab], s[tab], color=color, ls=ls, lw=1.9, label=label)
-            if np.any(~tab):
-                last = np.flatnonzero(tab)[-1]
-                ax.plot(np.r_[m[last], m[~tab]], np.r_[s[last], s[~tab]], color=color, ls=ls, lw=.9, alpha=.7)
-            seen[label] = True
-            plotted = True
-        if 'predictions_eq' in result:
-            # equivalent cross sections on the xenon (LZ, XLZD, fog) curves, sigma_SD_p on the PICO-60 curve
-            points = [(result['predictions_eq'].get('SI'), colors[('SI', 'pn')], 'o', r'$\sigma_{\rm eq}^{\rm SI}$')] \
-                if kind == 'SI' else \
-                [(result['predictions_eq'].get('SD_n'), colors[('SD', 'n')], 's', r'$\sigma_{\rm eq}^{\rm SD,n}$'),
-                 (result['predictions_eq'].get('SD_p'), colors[('SD', 'p')], 'o', r'$\sigma_{\rm eq}^{\rm SD,p}$'),
-                 (result['predictions'].get('SD_p'), '#d7902a', 'D', r'$\sigma_{\rm SD}^{\rm proton}$ (PICO-60)')]
-        else:
-            points = [(result['predictions'].get(kind + '_' + nucleon), colors[(kind, 'pn' if kind == 'SI' else nucleon)],
-                       marker, r'$\sigma_{\rm %s}^{%s}$' % (kind, 'proton' if nucleon == 'p' else 'neutron'))
-                      for nucleon, marker in (('p', 'o'), ('n', 's'))]
-        for sigma, color, marker, name in points:
-            sigma = float(-1. if sigma is None else sigma)
-            if not (np.isfinite(sigma) and sigma > 0):
-                continue
-            ax.plot([mdm], [sigma], marker=marker, ms=8, ls='none', color=color, mec='black',
-                    label=name + ' (all DM)')
-            if 0. < xsi < 1.:
-                ax.plot([mdm], [sigma*xsi], marker=marker, ms=8, ls='none', mfc='none', color=color,
-                        label=r'$\xi\,$' + name + ' (thermal)')
-            plotted = True
-        ax.axvline(mdm, color='#999999', lw=.8, ls='-.', zorder=0)
-        ax.set_xlabel(r'Dark matter mass $m_{\rm DM}$ [GeV]')
-        ax.set_ylabel(r'$\sigma_{\rm %s}$ (DM-nucleon) [cm$^2$]' % kind)
-        ax.set_title('%s; $\\rho_{\\rm DM}$ = %.3g GeV/cm$^3$' % ('Spin independent' if kind == 'SI' else 'Spin dependent',
-                                                              float(result['rhoDM'])))
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend(loc='best', frameon=False, fontsize=8)
-    fig.supxlabel(('$\\sigma_{\\rm eq}$: cross sections equivalent to the model in LZ (same expected signal as the reference '
-                   'model of each curve).\n' if 'predictions_eq' in result else '') +
-                  'Thin segments: limits extrapolated as $\\sigma(m_{\\rm max})\\,m_{\\rm DM}/m_{\\rm max}$ above their tables. '
-                  'Neutrino fog: O’Hare (2021), arXiv:2109.03116; reference, not an exclusion.', fontsize=8)
-    if plotted:
-        fig.savefig(output, format='pdf', dpi=600)
-    plt.close(fig)
-    return plotted
