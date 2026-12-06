@@ -566,16 +566,10 @@ corresponding variable to ON:</p>
 </pre></div>
 </div>
 <p>Direct detection has two switches, <code class="docutils literal notranslate"><span class="pre">direct_nucleon</span></code> (DM-nucleon scattering) and <code class="docutils literal notranslate"><span class="pre">direct_electron</span></code> (DM-electron
-scattering, available if the model has DM-electron couplings). What they compute is set by <code class="docutils literal notranslate"><span class="pre">direct_mode</span></code> in the
-<code class="docutils literal notranslate"><span class="pre">maddm_card.dat</span></code>, with two shortcuts:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>MadDM&gt; set limit_and_rates
-MadDM&gt; set limit
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">limit_and_rates</span></code> (the default) computes the cross sections, compares them with the exclusion limits and saves the
-recoil spectra of the targets in <code class="docutils literal notranslate"><span class="pre">direct_nucleon_targets</span></code> (<code class="docutils literal notranslate"><span class="pre">xe</span></code>, <code class="docutils literal notranslate"><span class="pre">ge</span></code>, <code class="docutils literal notranslate"><span class="pre">ar</span></code>, <code class="docutils literal notranslate"><span class="pre">f</span></code>) and
-<code class="docutils literal notranslate"><span class="pre">direct_electron_targets</span></code> (<code class="docutils literal notranslate"><span class="pre">xe</span></code>, <code class="docutils literal notranslate"><span class="pre">ar</span></code>, <code class="docutils literal notranslate"><span class="pre">si</span></code>); <code class="docutils literal notranslate"><span class="pre">limit</span></code> computes only the cross sections and the limits, which is faster
-(for instance in scans). See the <a class="reference internal" href="plot_direct_detection.html"><span class="doc">direct detection tutorial</span></a> for the details.</p>
+scattering, available if the model has DM-electron couplings). They compute the cross sections, compare the model with
+the exclusion limits through ratios of expected event numbers, R = N_model/N_ref(sigma_lim) (excluded if R &gt; 1), and save
+the recoil spectra of the targets in <code class="docutils literal notranslate"><span class="pre">direct_nucleon_targets</span></code> (<code class="docutils literal notranslate"><span class="pre">xe</span></code>, <code class="docutils literal notranslate"><span class="pre">ge</span></code>, <code class="docutils literal notranslate"><span class="pre">ar</span></code>, <code class="docutils literal notranslate"><span class="pre">f</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">direct_electron_targets</span></code> (<code class="docutils literal notranslate"><span class="pre">xe</span></code>, <code class="docutils literal notranslate"><span class="pre">ar</span></code>, <code class="docutils literal notranslate"><span class="pre">si</span></code>). See the <a class="reference internal" href="plot_direct_detection.html"><span class="doc">direct detection tutorial</span></a> for the details.</p>
 <p>You can set the model parameters in the <code class="docutils literal notranslate"><span class="pre">param_card.dat</span></code> by pressing 7, or by editing the file directly in the process folder (in this case <code class="docutils literal notranslate"><span class="pre">DMspin1/Cards/param_card.dat</span></code>).</p>
 <p>You can set the MadDM parameters (such as the halo parameters, the direct detection targets, and much more) in the <code class="docutils literal notranslate"><span class="pre">maddm_card.dat</span></code> by pressing 8,
 or by editing the file directly in the process folder (in this case <code class="docutils literal notranslate"><span class="pre">DMspin1/Cards/maddm_card.dat</span></code>).</p>
@@ -599,14 +593,18 @@ INFO: No contribution from processes: xxdxxdb_y1y1, xxdxxdb_vevex, xxdxxdb_vmvmx
 INFO:
 ****** Direct detection (DM-nucleon):
 INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul
-INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     7.96e-44
-INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.58e-47     7.98e-44
+INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44
+INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.57e-47     8.57e-44
 INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a
 INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a
 INFO:
+INFO:                                                      LZ 2024      PICO-60
+INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02
+INFO:
 INFO:   ul: published 90% CL limits rescaled to the model:
+INFO:     - a model is excluded if R_DD &gt; 1 for at least one experiment
 INFO:     - n/a = cross section is 0;
-INFO:     - no limit = mass outside the curve or no reference signal.
+INFO:     - no limit = mass outside the limit table or no reference signal.
 INFO:
 INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit.
 INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/NeutrinoFog
@@ -614,9 +612,8 @@ INFO:     SigmaN_fog_SI   = 4.33e-48
 INFO:     SigmaN_fog_SD_p = 1.95e-40
 INFO:     SigmaN_fog_SD_n = 1.06e-42
 INFO:
-INFO:   Ratio = expected signal / signal at Sigma_fog (below the fog if &lt; 1; -1 means unavailable).
-INFO:                            Model (All DM)
-INFO:   R_fog_Xe                 1.17e+07
+INFO:   Exp. signal / signal at Sigma_fog       Model (All DM)
+INFO:   R_fog_Xe                                1.20e+07  WITHIN REACH
 INFO:
 INFO: Recoil spectra: dRdE_nucleon.dat in /root/DMspin1/output/run_01
 INFO:
