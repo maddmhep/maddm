@@ -182,13 +182,14 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(constraints.PBAR_max(100., '22.25', rho=.4), -1.)
 
     def test_dm_electron_limits(self):
-        """XENONnT published/rescaled and the DAMIC-M, DarkSide-50 limits: table values, mass ranges, density"""
+        """published XENONnT, DAMIC-M and DarkSide-50 limits: table values, mass ranges, density; no rescaled limit
+        tables (the rescaled limits are sigma_e / R_DD_e, computed by MADDMRunCmd)"""
         constraints = ENV['ExpConstraints']()
+        self.assertFalse(hasattr(constraints, 'set_dme_halo_factors'))
+        self.assertFalse(hasattr(constraints, 'DME_HALO_EXPERIMENTS'))
         exp_dir = ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'
         tables = {'DAMIC-M': exp_dir/'DAMIC-M'/'DAMIC-M_2025_DMe_heavy_QCDark.dat',
-                  'DAMIC-M; RAPIDD (QCDark2)': exp_dir/'DAMIC-M'/'DAMIC-M_2025_DMe_heavy_QCDark_RAPIDD.dat',
-                  'DarkSide-50': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat',
-                  'DarkSide-50; RAPIDD': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat'}
+                  'DarkSide-50': exp_dir/'DarkSide50'/'DarkSide50_2023_DMe_heavy.dat'}
         self.assertEqual([name for _, _, name in constraints.DME_LIMITS], list(tables))
         for name, path in tables.items():
             masses, sigmas = np.loadtxt(path, unpack=True, usecols=(0, 1))
@@ -201,40 +202,17 @@ class LookupTests(unittest.TestCase):
         self.assertLess(constraints.DMe_max(.02, experiment='DAMIC-M'), constraints.DMe_max(.02, experiment='DarkSide-50'))
         self.assertLess(constraints.DMe_max(.035, experiment='DarkSide-50'), constraints.DMe_max(.035, experiment='DAMIC-M'))
         self.assertLess(constraints.DMe_max(.1), constraints.DMe_max(.1, experiment='DarkSide-50'))
-        self.assertGreater(constraints.DMe_max(.1, rescaled=True), constraints.DMe_max(.1))
         at_03 = [constraints.DMe_max(.03, experiment=name) for name in tables]
         constraints.set_rhoDM(.6)
         for name, lim in zip(tables, at_03):
             self.assertAlmostEqual(constraints.DMe_max(.03, experiment=name)/lim, .5, places=12)
         with self.assertRaises(ValueError):
             constraints.DMe_max(.1, experiment='SENSEI')
-        with self.assertRaises(ValueError):
-            constraints.DMe_max(.1, rescaled=True, experiment='DAMIC-M; RAPIDD (QCDark2)')
-        # DarkSide-50 uses the RAPIDD argon responses: rescaled = published for the halo of the collaboration
-        self.assertEqual(constraints.DMe_max(.03, rescaled=True, experiment='DarkSide-50'),
-                         constraints.DMe_max(.03, experiment='DarkSide-50'))
+        with self.assertRaises(TypeError):
+            constraints.DMe_max(.1, rescaled=True)
+        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'),
+                                                                   ('DAMICM', 'DAMICM_rescaled'), ('DS50', 'DS50_rescaled')))
 
-    def test_dm_electron_limits_halo_factor(self):
-        """the rescaled DM-electron limits (and only them) take the halo factors S(SHM)/S(card halo) of
-        set_dme_halo_factors: nan -> -1 (no reference signal), inf -> -2 (no sensitivity)"""
-        constraints = ENV['ExpConstraints']()
-        self.assertEqual(list(constraints.DME_HALO_EXPERIMENTS), ['electron_rescaled', 'electron_damicm_rescaled',
-                                                                  'electron_ds50_rescaled'])
-        m = .03
-        before = {(r, e): constraints.DMe_max(m, rescaled=r, experiment=e)
-                  for r, e in ((False, 'DAMIC-M'), (True, 'DAMIC-M'), (False, 'DarkSide-50'), (True, 'DarkSide-50'))}
-        constraints.set_dme_halo_factors({'electron_damicm_rescaled': 1.5, 'electron_ds50_rescaled': 0.8})
-        self.assertAlmostEqual(constraints.DMe_max(m, rescaled=True, experiment='DAMIC-M')/before[True, 'DAMIC-M'], 1.5)
-        self.assertAlmostEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50')/before[True, 'DarkSide-50'], .8)
-        for e in ('DAMIC-M', 'DarkSide-50'):
-            self.assertEqual(constraints.DMe_max(m, experiment=e), before[False, e])
-        self.assertTrue(constraints.dme_limit_in_range('electron_ds50_rescaled', m))
-        self.assertFalse(constraints.dme_limit_in_range('electron_rescaled', m))   # XENONnT starts at 40 MeV
-        constraints.set_dme_halo_factors({'electron_ds50_rescaled': float('inf'), 'electron_damicm_rescaled': float('nan')})
-        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50'), -2)
-        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DAMIC-M'), -1)
-        constraints.set_dme_halo_factors({})
-        self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DarkSide-50'), before[True, 'DarkSide-50'])
 
     def test_electron_targets_match_rapidd(self):
         """DD_ELECTRON_TARGETS (maddm_card direct_electron_targets) = DM-electron targets of the RAPIDD rate files"""
@@ -249,27 +227,6 @@ class LookupTests(unittest.TestCase):
         finally:
             sys.path.remove(rp)
         self.assertEqual(tuple(t.lower() for t in ELECTRON_RATE_TARGETS), targets)
-
-    def test_damicm_rescaled_limit(self):
-        """DAMIC-M rescaled to the RAPIDD silicon response: published limit / (S_RAPIDD/S_DAMIC-M), 2 MeV - 1 GeV,
-        weaker than the published one (QCDark2 with LFE gives less signal with 2-4 e-)"""
-        constraints = ENV['ExpConstraints']()
-        path = ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'/'DAMIC-M'/'DAMIC-M_2025_DMe_heavy_QCDark_RAPIDD.dat'
-        masses, sigmas, ratio, _ = np.loadtxt(path, unpack=True)
-        self.assertAlmostEqual(masses[0], 2e-3)
-        self.assertAlmostEqual(masses[-1], 1.)
-        self.assertTrue(np.all((ratio > 0.6) & (ratio < 0.9)))
-        for m, s, r in zip(masses, sigmas, ratio):
-            published = constraints.DMe_max(m, experiment='DAMIC-M')
-            self.assertAlmostEqual(s*r/published, 1., places=3)
-            self.assertEqual(constraints.DMe_max(m, rescaled=True, experiment='DAMIC-M'),
-                             constraints.DMe_max(m, experiment='DAMIC-M; RAPIDD (QCDark2)'))
-        # below 2 MeV only the published limit
-        self.assertGreater(constraints.DMe_max(1e-3, experiment='DAMIC-M'), 0)
-        self.assertEqual(constraints.DMe_max(1e-3, experiment='DAMIC-M; RAPIDD (QCDark2)'), -1)
-        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'),
-                                                                   ('DS50', 'DS50_rescaled')))
-
 
 class RunTests(unittest.TestCase):
     def test_actual_numerical_collector_preserves_subprocess_names(self):

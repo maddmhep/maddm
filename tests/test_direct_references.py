@@ -112,8 +112,9 @@ class ReferenceTests(unittest.TestCase):
         tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
         scope = dict(ENV, **extra)
         for node in tree.body:
-            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith('DD_') for t in node.targets) or \
-                    isinstance(node, ast.FunctionDef) and node.name.startswith('dd_'):
+            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_', 'DME_', '__dme_'))
+                                                    for t in node.targets) or \
+                    isinstance(node, ast.FunctionDef) and node.name.startswith(('dd_', 'dme_')):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
         run = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MADDMRunCmd')
         for node in run.body:
@@ -257,6 +258,101 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(s['dd_fog_ratio'](fog, '', 1e-48), -1.)
         self.assertEqual(s['dd_fog_ratio'](fog, 'SI', -1.), -1.)
         self.assertEqual(s['dd_fog_ratio'](dict(fog, model=0.), 'SI', 1e-48), 0.)
+
+    @staticmethod
+    def rapidd_path():
+        import sys
+        rapidd_dir = refs.ROOT/'vendor'/'RAPIDD_for_DM'
+        lib = rapidd_dir/'lib'/'build'/('libRAPIDD.dylib' if sys.platform == 'darwin' else 'libRAPIDD.so')
+        if not lib.is_file():
+            raise unittest.SkipTest('requires the RAPIDD shared library')
+        if str(rapidd_dir) not in sys.path:
+            sys.path.insert(0, str(rapidd_dir))
+
+    def test_dme_rescaled_results(self):
+        """R_DD_e_<E> = N_model / N_ref(sigma_lim^published) and lim_sigma_e_<E>_rescaled = sigma_e / R"""
+        s = self.run_scope()
+        counts = {'XENONnT': {'model': 6e-40, 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}, 'DAMICM': None,
+                  'DS50': {'model': 0., 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}}
+        out = s['dme_rescaled_results'](counts, {'XENONnT': 1e-40, 'DAMICM': 1e-39, 'DS50': 1e-38}, 3e-40)
+        self.assertEqual(set(out), {'R_DD_e_XENONnT', 'R_DD_e_DAMICM', 'R_DD_e_DS50', 'lim_sigma_e_XENONnT_rescaled',
+                                    'lim_sigma_e_DAMICM_rescaled', 'lim_sigma_e_DS50_rescaled'})
+        self.assertAlmostEqual(out['R_DD_e_XENONnT'], 6.)
+        self.assertAlmostEqual(out['lim_sigma_e_XENONnT_rescaled'], 5e-41)
+        self.assertEqual((out['R_DD_e_DAMICM'], out['lim_sigma_e_DAMICM_rescaled']), (-1., -1.))
+        self.assertEqual((out['R_DD_e_DS50'], out['lim_sigma_e_DS50_rescaled']), (0., -2.))
+        # no published limit at the mass: -1
+        out = s['dme_rescaled_results'](counts, {'XENONnT': -1, 'DAMICM': -1, 'DS50': -1}, 3e-40)
+        self.assertEqual(out['R_DD_e_XENONnT'], -1.)
+
+    def test_s2_ratios(self):
+        """R_DD_e_XENON10 = max over the bins of s/mu_up, R_DD_e_XENON1T = s/s_up: sigma_e / R is the equivalent
+        upper limit of launch_direct_electron"""
+        self.rapidd_path()
+        from rapidd.stats import poisson_upper_limit, poisson_upper_limit_signal
+        s = self.run_scope()
+        res = {'Xenon10_signal': [1., 4.], 'Xenon10_obs': [0, 2], 'Xenon1T_signal': 3., 'Xenon1T_bkg': 2.,
+               'Xenon1T_obs': 4}
+        out = s['dd_s2_ratios'](res)
+        mu_up = poisson_upper_limit(np.array([0, 2]), 0.9)
+        self.assertAlmostEqual(out['R_DD_e_XENON10'], max(1. / mu_up[0], 4. / mu_up[1]))
+        sigma_e = 2e-40
+        self.assertAlmostEqual(sigma_e / out['R_DD_e_XENON10'], sigma_e * np.min(mu_up / np.array([1., 4.])))
+        self.assertAlmostEqual(out['R_DD_e_XENON1T'], 3. / poisson_upper_limit_signal(4, 2., 0.9))
+        self.assertEqual(s['dd_s2_ratios'](dict(res, Xenon1T_obs=-1))['R_DD_e_XENON1T'], -1.)
+        self.assertEqual(s['dd_s2_ratios']({}), {'R_DD_e_XENON10': -1., 'R_DD_e_XENON1T': -1.})
+        self.assertEqual(s['dd_s2_ratios'](dict(res, Xenon10_signal=[0., 0.]))['R_DD_e_XENON10'], 0.)
+
+    def test_electron_fog_ratio(self):
+        s = self.run_scope()
+        fog = {'model': 2e-40, 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}
+        self.assertAlmostEqual(s['dd_fog_ratio'](fog, 'e', 1e-41), 20.)
+        self.assertEqual(s['dd_fog_ratio'](None, 'e', 1e-41), -1.)
+        self.assertEqual(s['dd_fog_ratio'](fog, 'e', -1.), -1.)
+        self.assertEqual(list(s['DME_FOG_REFERENCES']), ['Xe', 'Si', 'Ar'])
+
+    def test_dme_counts_and_the_real_xenonnt_chain(self):
+        """dme_counts: N_model of each reference from the model rates (at rho = 0.3), None without the rate of the
+        target; with a heavy-mediator model and the default halo R_DD_e_XENONnT sigma_lim / sigma_e is the response
+        ratio Catena2019 / Essig2017 of column 3 of XENONnT_DMe_SI_RAPIDD_FF.dat (within its accuracy), not 1"""
+        import types, warnings
+        self.rapidd_path()
+        import rapidd
+        from rapidd.electron import coeff_from_sigma_e, difrate_electron
+        s = self.run_scope('dme_counts')
+        m, sigma_e = 0.1, 1e-40
+        rapidd.read_halo(rapidd.halo_path)
+        rapidd.read_atomic_responses(target='Xe')
+        rapidd.reset_coefficients()
+        rapidd.set_any_Ecoeff(coeff_from_sigma_e(sigma_e, m), 1)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            rate = difrate_electron(0.6, m, target='Xe')
+        rapidd.reset_coefficients()
+        h = types.SimpleNamespace(maddm_card={'rhoDM': 0.6}, _dme_model_rates={'Xe': rate})
+        counts = s['dme_counts'](h, m)
+        self.assertEqual(list(counts), ['XENONnT', 'DAMICM', 'DS50', 'fog_Xe', 'fog_Si', 'fog_Ar'])
+        self.assertIsNone(counts['DAMICM']); self.assertIsNone(counts['fog_Ar'])
+        self.assertGreater(counts['fog_Xe']['model'], counts['XENONnT']['model'])
+        sigma_lim = 1.752352e-41
+        R = s['dme_rescaled_results'](counts, {'XENONnT': sigma_lim, 'DAMICM': -1, 'DS50': -1},
+                                      sigma_e)['R_DD_e_XENONnT']
+        col3 = np.loadtxt(refs.ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'/'XENONnT'/
+                          'XENONnT_DMe_SI_RAPIDD_FF.dat')[6, 2]
+        self.assertAlmostEqual(R * sigma_lim / sigma_e / col3, 1., delta=0.03)
+        self.assertLess(R * sigma_lim / sigma_e, 0.6)
+        # rhoDM of the card: N_model is taken back to rho = 0.3
+        h.maddm_card['rhoDM'] = 0.3
+        self.assertAlmostEqual(s['dme_counts'](h, m)['XENONnT']['model'] / counts['XENONnT']['model'], 2.)
+
+    def test_dme_scan_keys(self):
+        import types
+        s = self.run_scope('dme_scan_keys')
+        keys = s['dme_scan_keys'](types.SimpleNamespace())
+        for key in ('R_DD_e_XENONnT', 'R_DD_e_DAMICM', 'R_DD_e_DS50', 'R_DD_e_XENON10', 'R_DD_e_XENON1T',
+                    'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DS50_rescaled',
+                    'R_fog_e_Xe', 'Sigma_e_fog_Si'):
+            self.assertIn(key, keys)
 
     def test_measurement_ratios(self):
         """R_DD_meas_<X> = N_model^LZ / N_ref,X^LZ(sigma_meas,X) of the gaussian DM-nucleon likelihood"""
@@ -488,27 +584,27 @@ class ReferenceTests(unittest.TestCase):
             (tables/('nufog_n2_%s.txt' % target)).write_text('# #See https://arxiv.org/pdf/2312.04303\n1 1e-40\n100 1e-44\n')
         return root
 
-    def test_electron_fog_mass_in_MeV_rhoDM_and_ratio(self):
+    def test_electron_fog_mass_in_MeV_and_rhoDM(self):
+        """evaluate_electron gives only the fog values (the ratios R_fog_e are N_model / N_ref(sigma_fog), computed by
+        MADDMRunCmd)"""
         with tempfile.TemporaryDirectory() as folder:
             root = self.electron_fog_root(folder)
-            native = refs.evaluate_electron(.01, sigma_e=2e-42, rhoDM=.3, root=root)  # 10 MeV
-            double = refs.evaluate_electron(.01, sigma_e=2e-42, rhoDM=.6, root=root)
-            for key, ratio in zip(refs.E_FOG_KEYS, refs.E_FOG_RATIO_KEYS):
+            native = refs.evaluate_electron(.01, rhoDM=.3, root=root)  # 10 MeV
+            double = refs.evaluate_electron(.01, rhoDM=.6, root=root)
+            for key in refs.E_FOG_KEYS:
                 self.assertAlmostEqual(native[key]/1e-42, 1.)
-                self.assertAlmostEqual(native[ratio], 2.)
                 self.assertAlmostEqual(double[key]/native[key], .5)
-                self.assertAlmostEqual(double[ratio], 4.)
+            self.assertFalse([k for k in native if k.startswith('R_fog')])
             self.assertEqual(native[refs.E_FOG_WARNINGS], [])
-            # outside the tables (no extrapolation) and without a prediction
-            outside = refs.evaluate_electron(1., sigma_e=1e-40, root=root)
-            self.assertTrue(all(outside[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
+            # outside the tables (no extrapolation)
+            outside = refs.evaluate_electron(1., root=root)
+            self.assertTrue(all(outside[k] == -1. for k in refs.E_FOG_KEYS))
             self.assertEqual(len(outside[refs.E_FOG_WARNINGS]), len(refs.E_FOG_TARGETS))
-            self.assertEqual(refs.evaluate_electron(.01, sigma_e=-1, root=root)['R_fog_e_Xe'], -1.)
             mass, sigma = refs.electron_fog_tables(.6, root=root)['Sigma_e_fog_Si']
             np.testing.assert_allclose(mass, [1e-3, .1]); np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
         with tempfile.TemporaryDirectory() as folder:
-            missing = refs.evaluate_electron(.01, sigma_e=1e-40, root=folder)
-            self.assertTrue(all(missing[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
+            missing = refs.evaluate_electron(.01, root=folder)
+            self.assertTrue(all(missing[k] == -1. for k in refs.E_FOG_KEYS))
             self.assertIn('install neutrino_fog', missing[refs.E_FOG_WARNINGS][0])
 
     def test_electron_fog_download_is_verified_atomic_and_cached(self):
@@ -698,7 +794,7 @@ class DirectReportTests(unittest.TestCase):
         import ast
         from test_sigmav_channel_limits import ENV, Harness, RUN, SOURCE, TREE
         for node in TREE.body:
-            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_EXPERIMENTS', 'DD_MODEL_KEYS', '__dme_'))
+            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_EXPERIMENTS', 'DD_MODEL_KEYS', '__dme_', 'DME_'))
                                                     for t in node.targets):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
         for node in RUN.body:

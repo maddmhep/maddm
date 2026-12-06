@@ -130,20 +130,19 @@ def e_fog_path(target, root=ROOT):
     return Path(root)/E_FOG_DIR/'HeavyMediator'/('nufog_n2_%s.txt' % target)
 
 
-def evaluate_electron(mass, sigma_e=-1., rhoDM=FOG_RHO, root=ROOT):
-    """DM-electron neutrino fog at the DM mass [GeV] for each target [cm^2], rescaled to rhoDM, and
-    R_fog_e_<target> = sigma_e / fog (below the fog if < 1); -1 if unavailable, outside the tables (no
-    extrapolation) or without a prediction (sigma_e < 0)."""
+def evaluate_electron(mass, rhoDM=FOG_RHO, root=ROOT):
+    """DM-electron neutrino fog at the DM mass [GeV] for each target [cm^2], rescaled to rhoDM; -1 if unavailable or
+    outside the tables (no extrapolation). The ratios R_fog_e_<target> = N_model / N_ref(fog) are computed by MadDM
+    with the reference-count tables of RAPIDD (rapidd.references, Fog_e_Carew2023_<target>)."""
     values, warnings = {}, []
     factor = rho_factor(rhoDM)
     folder = e_fog_path(E_FOG_TARGETS[0], root).parent
     hint = 'Run `install neutrino_fog` at the MadDM prompt.'
     if not folder.is_dir():
-        values.update(dict.fromkeys(E_FOG_KEYS + E_FOG_RATIO_KEYS, -1.))
+        values.update(dict.fromkeys(E_FOG_KEYS, -1.))
         values[E_FOG_WARNINGS] = ['DM-electron neutrino fog unavailable: %s is missing. %s' % (folder, hint)]
         return values
-    sigma_e = float(sigma_e) if sigma_e is not None else -1.
-    for target, key, ratio in zip(E_FOG_TARGETS, E_FOG_KEYS, E_FOG_RATIO_KEYS):
+    for target, key in zip(E_FOG_TARGETS, E_FOG_KEYS):
         path = e_fog_path(target, root)
         try:
             value = interpolate(path, float(mass) * 1.e3)  # tables in MeV
@@ -154,8 +153,6 @@ def evaluate_electron(mass, sigma_e=-1., rhoDM=FOG_RHO, root=ROOT):
             if value == -1.:
                 warnings.append('DM mass %s GeV outside the %s table; no extrapolation.' % (mass, key))
         values[key] = value * factor if value > 0 else -1.
-        values[ratio] = (sigma_e / values[key] if values[key] > 0 and math.isfinite(sigma_e) and sigma_e >= 0
-                         else -1.)
     values[E_FOG_WARNINGS] = warnings
     return values
 
@@ -181,6 +178,6 @@ FOG_REPORTS = {
                     ratio_name='R_fog_Xe', ratio='expected signal / signal at Sigma_fog',
                     warnings='DD_reference_warnings'),
     'electron': dict(title='Neutrino fog (xenon, silicon, argon)', url=E_FOG_URL, keys=E_FOG_KEYS,
-                     ratios=E_FOG_RATIO_KEYS, ratio_name='R_fog_e_<target>', ratio='Sigma_e / Sigma_fog',
+                     ratios=E_FOG_RATIO_KEYS, ratio_name='R_fog_e_<target>', ratio='expected signal / signal at Sigma_fog',
                      warnings=E_FOG_WARNINGS),
 }

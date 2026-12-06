@@ -104,17 +104,20 @@ DD_ELECTRON_TARGETS = ('xe', 'ar', 'si')
 # targets of the DM-electron references (rapidd.references: XENONnT, DAMIC-M, DarkSide-50 and the fogs), always computed
 DD_ELECTRON_REFERENCE_TARGETS = ('xe', 'si', 'ar')
 
-# DM-electron scattering: sigma_e is compared with the XENONnT upper limit (published and rescaled to the RAPIDD
-# atomic responses), with the DAMIC-M (published and rescaled to the RAPIDD silicon response) and DarkSide-50 upper
-# limits (published and rescaled; ExpConstraints.DME_LIMITS, below 40 MeV, where XENONnT has no limit). The rescaled
-# limits are also taken from the halo of the collaborations (the SHM of arXiv:2105.00599) to the halo of the card,
-# as the DM-nucleon ratios R_E: sigma_lim x S(SHM)/S(card halo), with S the heavy-mediator signal of RAPIDD in the
-# signal window of the experiment (rapidd.electron.dme_halo_ratio; 1 for the default SHM of the card), and with the
-# XENON10 S2-only data
+# DM-electron scattering: sigma_e is compared with the published XENONnT, DAMIC-M and DarkSide-50 upper limits
+# (heavy mediator, F_DM = 1; ExpConstraints.DMe_max; DAMIC-M and DarkSide-50 below 40 MeV, where XENONnT has no
+# limit) and, for each of them, with the limit rescaled to the model, lim_sigma_e_<E>_rescaled = sigma_e / R_DD_e_<E>,
+#     R_DD_e_<E> = N_model,E / N_ref,E(sigma_lim,E),
+# N_model: the rates of the model (all its DM-electron couplings, RAPIDD responses Catena2019 / QCDark2, halo of the
+# card) in the signal window of E; N_ref/sigma: the reference-count tables of RAPIDD (rapidd.references
+# XENONnT_S2only, DAMICM2025, DarkSide50), built with the inputs of the collaboration (responses Essig2017 / QCDark1 /
+# Catena2019, SHM of arXiv:2105.00599, efficiency or window; the XENONnT ER signal efficiency is set to 1, not yet
+# reported). The neutrino fogs of arXiv:2312.04303 give R_fog_e_<T> = N_model,T / N_ref,T(sigma_fog,T) (coarse
+# references Fog_e_Carew2023_<T>). sigma_e is also compared with the XENON10 S2-only data
 # (arXiv:1703.00910: p-value of the most constraining S2 bin and the equivalent upper limit on sigma_e) and the XENON1T
-# S2-only data (arXiv:1907.11485: p-value in the region of interest of the DM mass, with the published background).
-# XENON10 and XENON1T are not the strongest constraints, but the only ones computed from the recoil spectrum of the
-# model (any operator), while the published limits are curves for sigma_e (heavy mediator, F_DM = 1).
+# S2-only data (arXiv:1907.11485: p-value in the region of interest of the DM mass, with the published background),
+# with R_DD_e_XENON10 = max_bins s/mu_up and R_DD_e_XENON1T = s/s_up. XENON10 and XENON1T are computed from the recoil
+# spectrum of the model (any operator).
 __dme_use_xenon10_pvalue__ = True
 __dme_use_xenon1t_pvalue__ = True
 __dme_xenon10_cl__ = 0.9  # confidence level of the XENON10 limit (excluded if p-value < 1 - CL)
@@ -269,6 +272,50 @@ def dd_rescaled_results(inputs, published, sigmas):
     return out
 
 
+# DM-electron experiments with a published limit: suffix of lim_sigma_e_<suffix> -> (experiment of DMe_max, RAPIDD
+# reference, target of the model rate)
+DME_EXPERIMENTS = collections.OrderedDict((('XENONnT', ('XENONnT', 'XENONnT_S2only', 'Xe')),
+                                           ('DAMICM', ('DAMIC-M', 'DAMICM2025', 'Si')),
+                                           ('DS50', ('DarkSide-50', 'DarkSide50', 'Ar'))))
+# footnote (*) of the DM-electron limits rescaled to the model in the reports
+DME_RESCALED_NOTE = ('rescaled to the model: sigma_e/R_DD_e, R_DD_e = N_model/N_ref(sigma_lim); N_model from the rates '
+                     'of the model with the halo of the card, N_ref from the inputs of the collaboration (responses, '
+                     'halo, efficiency)')
+# DM-electron neutrino fogs: target -> RAPIDD reference
+DME_FOG_REFERENCES = collections.OrderedDict((('Xe', 'Fog_e_Carew2023_Xe'), ('Si', 'Fog_e_Carew2023_Si'),
+                                              ('Ar', 'Fog_e_Carew2023_Ar')))
+
+
+def dme_rescaled_results(counts, published, sigma_e):
+    """R_DD_e_<E> = N_model / N_ref(published limit) and lim_sigma_e_<E>_rescaled = sigma_e / R of the experiments of
+    DME_EXPERIMENTS from their counts ({E: {'model', 'ref_per_sigma': {'e': ...}, 'limits': ('e',)} or None}) and the
+    published limits ({E: sigma_lim})"""
+    out = {}
+    for exp in DME_EXPERIMENTS:
+        R, _ = dd_ratio((counts or {}).get(exp), {'e': published.get(exp, -1.)})
+        out['R_DD_e_' + exp] = R
+        out['lim_sigma_e_%s_rescaled' % exp] = dd_rescaled_limit(sigma_e if sigma_e is not None else -1., R)
+    return out
+
+
+def dd_s2_ratios(results):
+    """R_DD_e_XENON10 = max over the S2 bins of s/mu_up (mu_up: 90% CL upper limit for the observed counts) and
+    R_DD_e_XENON1T = s/s_up (s_up: 90% CL upper limit on the signal with the published background) from the S2
+    signals of the results; -1 when unavailable. sigma_e / R is the equivalent upper limit on sigma_e."""
+    out = {'R_DD_e_XENON10': -1., 'R_DD_e_XENON1T': -1.}
+    if 'Xenon10_signal' not in results and 'Xenon1T_signal' not in results:
+        return out
+    from rapidd.stats import poisson_upper_limit, poisson_upper_limit_signal
+    if 'Xenon10_signal' in results:
+        sig = np.asarray(results['Xenon10_signal'], dtype=float)
+        mu_up = poisson_upper_limit(np.asarray(results['Xenon10_obs']), __dme_xenon10_cl__)
+        out['R_DD_e_XENON10'] = float(np.max(sig / mu_up)) if sig.size else -1.
+    if 'Xenon1T_signal' in results and results.get('Xenon1T_obs', -1) != -1:
+        s_up = poisson_upper_limit_signal(results['Xenon1T_obs'], results['Xenon1T_bkg'], __dme_xenon1t_cl__)
+        out['R_DD_e_XENON1T'] = float(results['Xenon1T_signal'] / s_up) if s_up > 0 else -1.
+    return out
+
+
 class DDMediatorCheck:
     """Validity of the heavy-mediator (contact) approximation of the direct detection results.
 
@@ -386,24 +433,14 @@ class ExpConstraints:
     XLZD_EXPOSURES = ('200ty', '1000ty')
     # DM-nucleon limits are extrapolated linearly in the DM mass above their tables up to this mass [GeV] (_dd_limit)
     DD_EXTRAPOLATION_MAX = 1.e15
-    # DM-electron limits besides XENONnT (heavy mediator): (suffix of lim_sigma_e_<suffix>, key of the limit file,
-    # experiment). They are the strongest limits below the XENONnT threshold (40 MeV): DAMIC-M up to ~26 MeV,
-    # DarkSide-50 from ~26 to 40 MeV. DAMIC-M is given as published (QCDark1 crystal form factor with analytic
-    # screening) and rescaled to the RAPIDD silicon response (QCDark2 RPA dielectric function, the silicon target of
-    # direct_electron_targets; 2 MeV - 1 GeV): the two are alternative conventions of the same limit, like the
-    # XENONnT pair. DarkSide-50 already uses the argon responses of RAPIDD: its rescaled limit differs from the
-    # published one only by the halo of the card (DME_HALO_EXPERIMENTS).
+    # published DM-electron limits besides XENONnT (heavy mediator): (suffix of lim_sigma_e_<suffix>, key of the
+    # limit file, experiment). They are the strongest limits below the XENONnT threshold (40 MeV): DAMIC-M up to
+    # ~26 MeV, DarkSide-50 from ~26 to 40 MeV.
     DME_LIMITS = (('DAMICM', 'electron_damicm', 'DAMIC-M'),
-                  ('DAMICM_rescaled', 'electron_damicm_rescaled', 'DAMIC-M; RAPIDD (QCDark2)'),
-                  ('DS50', 'electron_ds50', 'DarkSide-50'),
-                  ('DS50_rescaled', 'electron_ds50_rescaled', 'DarkSide-50; RAPIDD'))
-    # (published, rescaled) suffixes of lim_sigma_e_<suffix> that are two conventions of the same limit
+                  ('DS50', 'electron_ds50', 'DarkSide-50'))
+    # (published, rescaled to the model) suffixes of lim_sigma_e_<suffix> of the same limit: the rescaled ones are
+    # sigma_e / R_DD_e_<E> (MADDMRunCmd, dme_rescaled_results)
     DME_RESCALED_PAIRS = (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'), ('DS50', 'DS50_rescaled'))
-    # rescaled DM-electron limits taken from the halo of the collaboration to the halo of the card: limit key ->
-    # experiment of rapidd.electron.dme_halo_ratio (set_dme_halo_factors)
-    DME_HALO_EXPERIMENTS = collections.OrderedDict((('electron_rescaled', 'XENONnT'),
-                                                    ('electron_damicm_rescaled', 'DAMIC-M'),
-                                                    ('electron_ds50_rescaled', 'DarkSide-50')))
 
     def __init__(self):
 
@@ -422,20 +459,10 @@ class ExpConstraints:
             'sd_proton_lz': pjoin(rapidd_exp_dir, 'lz2024', 'LZ2024_SDp.dat'),
             # XENONnT S2-only (arXiv:2601.11296), heavy mediator
             'electron'  : pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_DMe_SI.dat'),
-            # the same limit rescaled to the RAPIDD atomic responses (XENONnT uses the ionization form factors of
-            # Essig et al., arXiv:1703.00910): published limit x S_wimprates/S_RAPIDD in its region of interest, an estimate
-            # (vendor/RAPIDD_for_DM/examples/xenonnt_dme_limit_rapidd_ff.py)
-            'electron_rescaled': pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_DMe_SI_RAPIDD_FF.dat'),
             # DAMIC-M 2025 (arXiv:2503.14617, silicon, QCDark, official release), 0.75 MeV - 1 GeV
             'electron_damicm': pjoin(rapidd_exp_dir, 'DAMIC-M', 'DAMIC-M_2025_DMe_heavy_QCDark.dat'),
-            # the same limit rescaled to the RAPIDD silicon response (QCDark2, RPA with local field effects): published
-            # limit x S_DAMIC-M/S_RAPIDD with S the signal with 2-4 e- weighted by the pattern efficiencies, an estimate
-            # (vendor/RAPIDD_for_DM/examples/damicm_dme_limit_rapidd.py), 2 MeV - 1 GeV
-            'electron_damicm_rescaled': pjoin(rapidd_exp_dir, 'DAMIC-M', 'DAMIC-M_2025_DMe_heavy_QCDark_RAPIDD.dat'),
             # DarkSide-50 2023 (arXiv:2207.11968, argon, digitized), 14 MeV - 1 GeV
-            'electron_ds50': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat'),
-            # the same limit for the RAPIDD argon responses (the DarkSide-50 ones): it differs only by the halo factor
-            'electron_ds50_rescaled': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat')
+            'electron_ds50': pjoin(rapidd_exp_dir, 'DarkSide50', 'DarkSide50_2023_DMe_heavy.dat')
         }
         # XLZD projections (maddm_card xlzd_limits): median 90% CL upper limits for 200 and 1000 tonne-years.
         # SI: XLZD Design Book (arXiv:2410.17137, Fig. 2); SD-p and SD-n: arXiv:2203.02309 (Fig. 7), 5 GeV - 1 TeV
@@ -450,14 +477,10 @@ class ExpConstraints:
         # conventions of arXiv:2105.00599, which LZ follows; the value is not repeated in the paper), DAMIC-M
         # (arXiv:2503.14617: arXiv:2105.00599) and DarkSide-50 (arXiv:2207.11968, stated).
         # The XLZD projections are taken at 0.3 GeV/cm^3 as well (standard halo model, not restated in the papers).
-        self._dd_limit_rho = {'si': 0.3, 'sd_proton': 0.3, 'sd_neutron': 0.3, 'sd_proton_lz': 0.3, 'electron': 0.3,
-                              'electron_rescaled': 0.3}
+        self._dd_limit_rho = {'si': 0.3, 'sd_proton': 0.3, 'sd_neutron': 0.3, 'sd_proton_lz': 0.3, 'electron': 0.3}
         for key in self._dd_limit_file:
             self._dd_limit_rho.setdefault(key, 0.3)
         self._rhoDM = 0.3
-        # halo factors S(SHM)/S(card halo) of the rescaled DM-electron limits at the DM mass of the run
-        # (DME_HALO_EXPERIMENTS, set_dme_halo_factors); missing key = 1
-        self._dme_halo_factor = dict()
 
         self._dd_limit_mdm = dict()
         self._dd_limit_sigma = dict()
@@ -558,7 +581,6 @@ class ExpConstraints:
             logger.info('Spin Dependent cross section (p, LZ): %s' % self._dd_limit_file['sd_proton_lz'])
             logger.info('XLZD projections (xlzd_limits): %s' % pjoin(os.path.dirname(self._dd_limit_file['si_xlzd_200ty']), 'XLZD_*.dat'))
             logger.info('DM-electron cross section: %s' % self._dd_limit_file['electron'])
-            logger.info('DM-electron cross section (rescaled to the RAPIDD atomic responses): %s' % self._dd_limit_file['electron_rescaled'])
             for _, key, experiment in self.DME_LIMITS:
                 logger.info('DM-electron cross section (%s): %s' % (experiment, self._dd_limit_file[key]))
         else:
@@ -706,31 +728,19 @@ class ExpConstraints:
         return (HAS_NUMPY and key in self._dd_limit_mdm and
                 np.min(self._dd_limit_mdm[key]) <= mdm <= np.max(self._dd_limit_mdm[key]))
 
-    def set_dme_halo_factors(self, factors):
-        ''' halo factors {limit key of DME_HALO_EXPERIMENTS: S(SHM)/S(card halo)} of the rescaled DM-electron limits
-        at the DM mass of the run (rapidd.electron.dme_halo_ratio); the keys not given have factor 1 '''
-        self._dme_halo_factor = dict(factors)
-
     #Returns a value in cm^2
-    def DMe_max(self, mdm, rescaled=False, experiment='XENONnT'):
-        ''' upper limit on the DM-electron reference cross section sigma_e (heavy mediator): the published XENONnT
-        limit, or (rescaled = True) the same limit rescaled to the RAPIDD atomic responses and to the halo of the card
-        (factor of set_dme_halo_factors); with experiment = one of the experiments of DME_LIMITS (DAMIC-M, DAMIC-M;
-        RAPIDD (QCDark2), DarkSide-50, DarkSide-50; RAPIDD), the limit of that experiment (experiment = 'DAMIC-M' with
-        rescaled = True is the same as 'DAMIC-M; RAPIDD (QCDark2)'). -1 outside the mass range of the limit or
-        without halo factor (no signal of the reference), -2 no sensitivity (no signal in the halo of the card). '''
+    def DMe_max(self, mdm, experiment='XENONnT'):
+        ''' published upper limit on the DM-electron reference cross section sigma_e (heavy mediator) of XENONnT or of
+        one of the experiments of DME_LIMITS (DAMIC-M, DarkSide-50), at the rhoDM of the run; -1 outside the mass
+        range of the limit. The limits rescaled to the model are sigma_e / R_DD_e (MADDMRunCmd). '''
         if experiment == 'XENONnT':
-            key = 'electron_rescaled' if rescaled else 'electron'
+            key = 'electron'
         else:
             keys = dict((name, key) for _, key, name in self.DME_LIMITS)
             if experiment not in keys:
                 raise ValueError('unknown DM-electron experiment %s: use XENONnT or one of %s'
                                  % (experiment, ', '.join(keys)))
             key = keys[experiment]
-            if rescaled:
-                if key + '_rescaled' not in keys.values():
-                    raise ValueError('no rescaled DM-electron limit for %s' % experiment)
-                key += '_rescaled'
 
         if not HAS_NUMPY:
             logger.warning("missing numpy module for DM-electron limit")
@@ -746,13 +756,7 @@ class ExpConstraints:
             return -1
         else:
             # the limit spans several decades with few points: interpolate in log-log
-            limit = self._rho_rescale(key, np.power(10., np.interp(np.log10(mdm), np.log10(self._dd_limit_mdm[key]), np.log10(self._dd_limit_sigma[key]))))
-            factor = self._dme_halo_factor.get(key, 1.)
-            if np.isnan(factor):
-                return -1
-            if np.isinf(factor):
-                return -2
-            return limit * factor
+            return self._rho_rescale(key, np.power(10., np.interp(np.log10(mdm), np.log10(self._dd_limit_mdm[key]), np.log10(self._dd_limit_sigma[key]))))
 
     # Returns a value in cm^3/s
     def ID_max(self, mdm, channel, sigmav = True):
@@ -2336,26 +2340,37 @@ class MADDMRunCmd(cmd.CmdShell):
         return dict(modulation=bool(self.maddm_card['direct_modulation']), day_bins=int(self.maddm_card['day_bins']),
                     save_rates_per_bin=False, verbose=False)
 
-    def dme_halo_factors(self, mdm):
-        """{limit key: S(SHM)/S(card halo)} of the rescaled DM-electron limits with a value at mdm
-        (ExpConstraints.DME_HALO_EXPERIMENTS, rapidd.electron.dme_halo_ratio): the published limits assume the SHM of
-        arXiv:2105.00599, the default halo table of RAPIDD, so the factors are 1 (empty dict) for the default SHM of
-        the card. Leaves loaded the halo table of the card."""
-        from rapidd.core import halo_path_from_card, halo_path as default_halo_path
-        halo_path = halo_path_from_card(self.maddm_card, pjoin(self.dir_path, 'output', self.run_name))
-        if os.path.abspath(halo_path) == os.path.abspath(default_halo_path):
-            return {}
-        from rapidd.electron import dme_halo_ratio
-        if not getattr(self, '_dme_halo_info', False):
-            self._dme_halo_info = True
-            logger.info('DM-electron limits rescaled to RAPIDD (*) are also taken to the halo of the card (%s): '
-                        'limit x S(SHM)/S(card halo) in the signal window of each experiment'
-                        % self.maddm_card['halo_velocity_profile'])
-        factors = {}
-        for key, experiment in ExpConstraints.DME_HALO_EXPERIMENTS.items():
-            if self.limits.dme_limit_in_range(key, mdm):
-                factors[key] = dme_halo_ratio(experiment, mdm, halo_path)
-        return factors
+    def dme_counts(self, mdm):
+        """{E: counts} of the DM-electron references (DME_EXPERIMENTS: 'XENONnT', 'DAMICM', 'DS50'; the fogs
+        'fog_Xe', 'fog_Si', 'fog_Ar'): 'model' = N_model, the rate of the model of the target (self._dme_model_rates,
+        computed with the rhoDM and the halo of the card) in the window of the reference at rho = 0.3 GeV/cm^3,
+        'ref_per_sigma' = {'e': N_ref/sigma of the RAPIDD table at mdm}, 'limits' = ('e',); None without the rate of
+        the target (no DM-electron process, or silicon with couplings that need W_2 ... W_5)"""
+        from rapidd.references import reference_table, window_counts
+        rates = getattr(self, '_dme_model_rates', None) or {}
+        factor = 0.3 / self.maddm_card['rhoDM']
+        refs = [(exp, ref, target) for exp, (_, ref, target) in DME_EXPERIMENTS.items()] + \
+               [('fog_' + target, ref, target) for target, ref in DME_FOG_REFERENCES.items()]
+        out = collections.OrderedDict()
+        for key, ref, target in refs:
+            rate = rates.get(target)
+            out[key] = None if rate is None else {
+                'model': factor * window_counts(ref, rate), 'ref_per_sigma': {'e': reference_table(ref, 'e', mdm)},
+                'limits': ('e',)}
+        return out
+
+    def dme_scan_keys(self):
+        """DM-electron columns of the scan output and of the MultiNest default observables: for each experiment the
+        published limit, the limit rescaled to the model and R_DD_e; XENON10 / XENON1T limit, p-value and R_DD_e;
+        the fogs and their ratios"""
+        keys = []
+        for exp in DME_EXPERIMENTS:
+            keys += ['lim_sigma_e_' + exp, 'lim_sigma_e_%s_rescaled' % exp, 'R_DD_e_' + exp]
+        if __dme_use_xenon10_pvalue__:
+            keys += ['lim_sigma_e_XENON10', 'pvalue_Xenon10', 'R_DD_e_XENON10']
+        if __dme_use_xenon1t_pvalue__:
+            keys += ['lim_sigma_e_XENON1T', 'pvalue_Xenon1T', 'R_DD_e_XENON1T']
+        return keys + list(direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS)
 
     # flag of the light-mediator check of each DD kind in the results (DDMediatorCheck bit mask)
     DD_MEDIATOR_FLAG = {'nucleon': 'dd_light_mediator_warning', 'electron': 'dd_e_light_mediator_warning'}
@@ -2703,8 +2718,6 @@ class MADDMRunCmd(cmd.CmdShell):
                 result['DM_response'] = -1
             # sigma_e is needed by the summary
             result.setdefault('sigma_e', -1)
-            # halo factors of the rescaled DM-electron limits (from the SHM of the collaborations to the halo of the card)
-            self._dme_halo_factors = self.dme_halo_factors(mdm)
 
         # the modulation halo tables (shared by the DM-nucleus and DM-electron rates) are not kept
         if self.maddm_card['direct_modulation']:
@@ -2725,25 +2738,26 @@ class MADDMRunCmd(cmd.CmdShell):
             
         if electron_recoil:
             self.limits.set_rhoDM(self.maddm_card['rhoDM'])  # limit at the local DM density of the card
-            self.limits.set_dme_halo_factors(getattr(self, '_dme_halo_factors', {}))
-            self.last_results['lim_sigma_e_XENONnT'] = self.limits.DMe_max(mdm)
-            self.last_results['lim_sigma_e_XENONnT_rescaled'] = self.limits.DMe_max(mdm, rescaled=True)
-            for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                self.last_results['lim_sigma_e_' + suffix] = self.limits.DMe_max(mdm, experiment=experiment)
-            # DM-electron neutrino fog (heavy mediator) at the DM mass, rescaled to rhoDM, and sigma_e / fog (tables
-            # downloaded by generate, not by launch)
-            self.last_results.update(direct_references.evaluate_electron(
-                mdm, self.last_results.get('sigma_e', -1), rhoDM=self.maddm_card['rhoDM']))
+            # published limits, the ratios R_DD_e = N_model/N_ref(sigma_lim) and the limits rescaled to the model
+            published = collections.OrderedDict((exp, self.limits.DMe_max(mdm, experiment=name))
+                                                for exp, (name, _, _) in DME_EXPERIMENTS.items())
+            for exp, value in published.items():
+                self.last_results['lim_sigma_e_' + exp] = value
+            counts = self.dme_counts(mdm)
+            self.last_results.update(dme_rescaled_results(counts, published, self.last_results.get('sigma_e', -1)))
+            # DM-electron neutrino fog (heavy mediator) at the DM mass, rescaled to rhoDM (tables downloaded by
+            # generate, not by launch), and R_fog_e = N_model / N_ref(sigma_fog) of each target
+            self.last_results.update(direct_references.evaluate_electron(mdm, rhoDM=self.maddm_card['rhoDM']))
+            for target, key, ratio in zip(direct_references.E_FOG_TARGETS, direct_references.E_FOG_KEYS,
+                                          direct_references.E_FOG_RATIO_KEYS):
+                self.last_results[ratio] = dd_fog_ratio(counts.get('fog_' + target), 'e', self.last_results[key])
             self.launch_direct_electron()
+            self.last_results.update(dd_s2_ratios(self.last_results))
         elif self.mode['direct_electron']:
             # electron recoil skipped at this mass (auto mode): -1 placeholders keep the
             # scan summary columns aligned when a mass scan crosses direct_electron_dm_mass_max
-            for key in ['sigma_e', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled',
-                        'lim_sigma_e_XENON10', 'pvalue_Xenon10', 'lim_sigma_e_XENON1T', 'pvalue_Xenon1T',
-                        'pvalue_Xenon10_thermal', 'pvalue_Xenon1T_thermal',
-                        self.DD_MEDIATOR_FLAG['electron']] + \
-                       ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS] + \
-                       list(direct_references.E_FOG_KEYS + direct_references.E_FOG_RATIO_KEYS):
+            for key in ['sigma_e', 'pvalue_Xenon10_thermal', 'pvalue_Xenon1T_thermal',
+                        self.DD_MEDIATOR_FLAG['electron']] + self.dme_scan_keys():
                 self.last_results[key] = -1
 #        if self.mode['indirect'] and not self._two2twoLO:
 #            with misc.MuteLogger(names=['madevent','madgraph'],levels=[50,50]):
@@ -2878,15 +2892,8 @@ class MADDMRunCmd(cmd.CmdShell):
 
 
             if self.mode['direct_electron']:
-                order += ['sigma_e', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled']
-                order += ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS]
-                # XENON10 / XENON1T (the Xenon rates are always computed)
-                if __dme_use_xenon10_pvalue__:
-                    order += ['lim_sigma_e_XENON10', 'pvalue_Xenon10']
-                if __dme_use_xenon1t_pvalue__:
-                    order += ['lim_sigma_e_XENON1T', 'pvalue_Xenon1T']
-                # sigma_e / DM-electron neutrino fog of each target (below the fog if < 1)
-                order += list(direct_references.E_FOG_RATIO_KEYS)
+                # published limits, limits rescaled to the model and R_DD_e; XENON10 / XENON1T; the fogs
+                order += ['sigma_e'] + self.dme_scan_keys()
                 order.append(self.DD_MEDIATOR_FLAG['electron'])
 
 
@@ -4835,15 +4842,13 @@ class MADDMRunCmd(cmd.CmdShell):
             if sigma_e < 0:
                 logger.info('  Sigma_e: no theory prediction')
             else:
-                # XENONnT as published and rescaled to the RAPIDD atomic responses and to the halo of the card (*);
-                # DAMIC-M, DarkSide-50 (published and rescaled (*)): always shown, NO LIMIT outside their mass range;
-                # XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to p-value < 1 - CL
-                rows = [('Sigma_e_XENONnT', self.last_results['lim_sigma_e_XENONnT']),
-                        ('Sigma_e_XENONnT (*)', self.last_results['lim_sigma_e_XENONnT_rescaled'])]
-                for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                    mark = ' (*)' if suffix.endswith('_rescaled') else ''
-                    rows.append(('Sigma_e_%s%s' % (experiment.split(';')[0], mark),
-                                 self.last_results.get('lim_sigma_e_' + suffix, -1)))
+                # XENONnT, DAMIC-M, DarkSide-50 as published and rescaled to the model (*): always shown, NO LIMIT
+                # outside their mass range; XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to
+                # p-value < 1 - CL
+                rows = []
+                for exp, (name, _, _) in DME_EXPERIMENTS.items():
+                    rows += [('Sigma_e_' + name, self.last_results.get('lim_sigma_e_' + exp, -1)),
+                             ('Sigma_e_%s (*)' % name, self.last_results.get('lim_sigma_e_%s_rescaled' % exp, -1))]
                 s2_rows = [('Sigma_e_XENON%s (**)' % e, self.last_results.get('lim_sigma_e_XENON%s' % e, -1))
                            for e, use in (('10', __dme_use_xenon10_pvalue__), ('1T', __dme_use_xenon1t_pvalue__))
                            if use and has_s2]
@@ -4862,7 +4867,7 @@ class MADDMRunCmd(cmd.CmdShell):
                             cells.append((sig, 'ALLOWED', bcolors.OKGREEN))
                     logger.info(dd_row(label, width, cells, '%12s' % ('%.2e' % ul if ul > 0 else 'no limit')))
                 logger.info('')
-                logger.info('  (*)  = rescaled to the RAPIDD atomic responses and to the halo of the card')
+                logger.info('  (*)  = ' + DME_RESCALED_NOTE)
                 if s2_rows:
                     logger.info('  (**) = from the recoil spectrum of the model and the S2-only data')
             self.dd_fog_screen('electron', dd_cols, dd_facs, width)
@@ -5418,16 +5423,14 @@ class MADDMRunCmd(cmd.CmdShell):
             s2 = [(e, use) for e, use in (('10', __dme_use_xenon10_pvalue__), ('1T', __dme_use_xenon1t_pvalue__))
                   if use and has_s2]
             out.write('# Cross sections of the model and 90%% CL upper limits [cm^2]: [%s, Upper limit]\n' % dd_cols_text)
-            out.write('# -1: no limit (mass outside the range) or no prediction; -2: no signal in the window of the '
-                      'experiment for this halo.\n')
-            out.write('# (*)  rescaled to the RAPIDD atomic responses and to the halo of the card\n')
+            out.write('# -1: no limit (mass outside the range, no reference table) or no prediction; -2: no signal of '
+                      'the model in the window of the experiment.\n')
+            out.write('# (*)  %s\n' % DME_RESCALED_NOTE)
             if s2:
                 out.write('# (**) from the recoil spectrum of the model and the S2-only data\n')
-            rows = [('Sigma_e_XENONnT', 'XENONnT', ''), ('Sigma_e_XENONnT_resc', 'XENONnT_rescaled', '(*)')]
-            for suffix, _, experiment in ExpConstraints.DME_LIMITS:
-                rescaled = suffix.endswith('_rescaled')
-                rows.append(('Sigma_e_%s%s' % (experiment.split(';')[0], '_resc' if rescaled else ''), suffix,
-                             '(*)' if rescaled else ''))
+            rows = []
+            for exp, (name, _, _) in DME_EXPERIMENTS.items():
+                rows += [('Sigma_e_' + name, exp, ''), ('Sigma_e_%s_resc' % name, exp + '_rescaled', '(*)')]
             rows += [('Sigma_e_XENON%s' % e, 'XENON%s' % e, '(**)') for e, _ in s2]
             entries = []
             for key, suffix, mark in rows:
@@ -5436,6 +5439,13 @@ class MADDMRunCmd(cmd.CmdShell):
             mark_width = max(len(e) for e, _ in entries) + 1
             for entry, mark in entries:
                 out.write(('%-*s# %s' % (mark_width, entry, mark) if mark else entry) + '\n')
+            out.write('\n# R_DD_e_<experiment> = expected signal / signal at its 90%% CL limit, N_model/N_ref(sigma_lim)%s.\n'
+                      '# > 1: excluded; -1: no limit; 0: no signal of the model. XENON10, XENON1T: s/s_up of the '
+                      'S2-only data.\n' % (': [%s]' % dd_cols_text if dd_thermal else ''))
+            for exp in list(DME_EXPERIMENTS) + ['XENON%s' % e for e, _ in s2]:
+                values = [dd_scaled(self.last_results.get('R_DD_e_' + exp, -1.), f) for f in dd_facs]
+                text = '[' + ', '.join(form_n(v) for v in values) + ']' if dd_thermal else form_n(values[0])
+                out.write(form_s('R_DD_e_' + exp) + '= ' + text + '\n')
             if s2:
                 cls = {'10': __dme_xenon10_cl__, '1T': __dme_xenon1t_cl__}
                 same = len(set(cls[e] for e, _ in s2)) == 1
