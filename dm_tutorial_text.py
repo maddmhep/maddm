@@ -121,8 +121,6 @@ For example, at the launch prompt:
    direct_nucleon = ON     (DM-nucleon direct detection)
    direct_electron = ON    (DM-electron direct detection, if the model has DM-electron couplings)
    indirect = sigmav       (or flux_source, flux_earth)
-   set limit               (direct detection: only cross sections and exclusion limits)
-   set limit_and_rates     (direct detection: also the recoil spectra, the default)
 
 """
 

@@ -101,6 +101,8 @@ __mnestlog0__ = -1.0E90
 # targets of the RAPIDD recoil spectra (maddm_card direct_nucleon_targets, direct_electron_targets)
 DD_NUCLEON_TARGETS = ('xe', 'ge', 'ar', 'f')
 DD_ELECTRON_TARGETS = ('xe', 'ar', 'si')
+# targets of the DM-electron references (rapidd.references: XENONnT, DAMIC-M, DarkSide-50 and the fogs), always computed
+DD_ELECTRON_REFERENCE_TARGETS = ('xe', 'si', 'ar')
 
 # DM-electron scattering: sigma_e is compared with the XENONnT upper limit (published and rescaled to the RAPIDD
 # atomic responses), with the DAMIC-M (published and rescaled to the RAPIDD silicon response) and DarkSide-50 upper
@@ -2426,23 +2428,13 @@ class MADDMRunCmd(cmd.CmdShell):
             out.write('# WARNING: ' + warning + '\n')
 
     def _log_recoil_files(self, names):
-        """Tell where the recoil spectra of the current run are (direct_mode = limit_and_rates; with
-        direct_modulation also the dRdt_* and dRdE_modul_avg_* files)."""
+        """Tell where the recoil spectra of the current run are (with direct_modulation also the dRdt_* and
+        dRdE_modul_avg_* files)."""
         run_dir = pjoin(self.dir_path, 'output', str(self.last_results.get('run', '')))
         found = [name for name in names if os.path.isfile(pjoin(run_dir, name))]
         if found:
             logger.info('')
             logger.info('Recoil spectra: %s in %s' % (', '.join(found), run_dir))
-
-    def direct_rates(self):
-        """True if the direct detection recoil spectra are computed and saved (maddm_card
-        direct_mode = limit_and_rates), False if only the cross sections and the limits (limit)."""
-        return self.maddm_card['direct_mode'] == 'limit_and_rates'
-
-    def xenon_s2_results(self):
-        """XENON10 / XENON1T S2-only results of direct_electron: they need the Xenon DM-electron
-        rates (direct_mode = limit_and_rates and xe in direct_electron_targets)."""
-        return self.direct_rates() and 'xe' in [str(t).lower() for t in self.maddm_card['direct_electron_targets']]
 
     def do_launch(self, line):
         """run the code"""
@@ -2638,13 +2630,12 @@ class MADDMRunCmd(cmd.CmdShell):
             result['DD_LZ_SI_fraction'] = si_fraction if np.isfinite(si_fraction) else -1.
             result['R_fog_Xe'] = dd_fog_ratio(inputs, result.get('DD_LZ_curve', ''), result)
             if inputs is not None:
-                # recoil spectra of the selected targets in dRdE_nucleon.dat (direct_mode = limit_and_rates)
-                if self.direct_rates():
-                    from rapidd.calc_dRdE import DDrate_save
-                    DDrate_save(self.maddm_card, alphaq_values, mdm, rapidd_out_path,
-                                targets=self.maddm_card['direct_nucleon_targets'], halo_path=halo_path,
-                                nuclear_model=self.maddm_card['dd_nuclear_responses'],
-                                **self.rapidd_modulation_kwargs())
+                # recoil spectra of the selected targets in dRdE_nucleon.dat (always computed)
+                from rapidd.calc_dRdE import DDrate_save
+                DDrate_save(self.maddm_card, alphaq_values, mdm, rapidd_out_path,
+                            targets=self.maddm_card['direct_nucleon_targets'], halo_path=halo_path,
+                            nuclear_model=self.maddm_card['dd_nuclear_responses'],
+                            **self.rapidd_modulation_kwargs())
 
         # DM-electron scattering: alphas from the Fortran, rates and signals from RAPIDD
         if electron_recoil:
@@ -2652,10 +2643,12 @@ class MADDMRunCmd(cmd.CmdShell):
             if RP_parent not in sys.path:
                 sys.path.insert(0, RP_parent)
             from rapidd.alpha_map import electron_alphas_valid
-            if electron_alphas_valid(alphaq_values) and self.direct_rates():
+            self._dme_model_rates = {}
+            if electron_alphas_valid(alphaq_values):
                 # rates of the selected targets (dRdE_electron.dat) and, with Xenon, the rate versus the number
                 # of electrons of XENON10 (dRdne_electron_XENON10.dat) and the XENON10 / XENON1T S2 signals
-                # (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat)
+                # (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat). The targets of the references
+                # (Xe, Si, Ar) are always computed, but written only if selected
                 from rapidd.calc_dRdE import DDrate_electron_save
                 from rapidd.core import halo_path_from_card
                 rapidd_out_path = pjoin(self.dir_path,'output', self.run_name)
@@ -2667,16 +2660,14 @@ class MADDMRunCmd(cmd.CmdShell):
                     result.update(DDrate_electron_save(self.maddm_card, alphaq_values, electron_info['dm_spin'],
                                                        electron_info['M_e'], mdm, rapidd_out_path,
                                                        targets=self.maddm_card['direct_electron_targets'],
+                                                       rate_targets=DD_ELECTRON_REFERENCE_TARGETS,
                                                        halo_path=halo_path, **self.rapidd_modulation_kwargs()))
+                # model rates of the targets of the DM-electron references (N_model; not in the results)
+                self._dme_model_rates = result.pop('rates', {})
                 for target, reason in result.pop('skipped_targets', {}).items():
                     if (target, reason) not in self._dme_skipped_reported:
                         self._dme_skipped_reported.add((target, reason))
                         logger.warning('DM-electron rates: %s skipped (%s)' % (target, reason))
-            elif electron_alphas_valid(alphaq_values):
-                # direct_mode = limit: reference cross section sigma_e only
-                from rapidd.calc_dRdE import electron_cross_section
-                result.update(electron_cross_section(alphaq_values, electron_info['dm_spin'],
-                                                     electron_info['M_e'], mdm))
             else:
                 result['DM_response'] = -1
             # sigma_e is needed by the summary
@@ -2858,10 +2849,10 @@ class MADDMRunCmd(cmd.CmdShell):
             if self.mode['direct_electron']:
                 order += ['sigma_e', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled']
                 order += ['lim_sigma_e_' + suffix for suffix, _, _ in ExpConstraints.DME_LIMITS]
-                # XENON10 / XENON1T: only with the Xenon rates
-                if __dme_use_xenon10_pvalue__ and self.xenon_s2_results():
+                # XENON10 / XENON1T (the Xenon rates are always computed)
+                if __dme_use_xenon10_pvalue__:
                     order += ['lim_sigma_e_XENON10', 'pvalue_Xenon10']
-                if __dme_use_xenon1t_pvalue__ and self.xenon_s2_results():
+                if __dme_use_xenon1t_pvalue__:
                     order += ['lim_sigma_e_XENON1T', 'pvalue_Xenon1T']
                 # sigma_e / DM-electron neutrino fog of each target (below the fog if < 1)
                 order += list(direct_references.E_FOG_RATIO_KEYS)
@@ -2988,10 +2979,6 @@ class MADDMRunCmd(cmd.CmdShell):
 
         if not (__dme_use_xenon10_pvalue__ or __dme_use_xenon1t_pvalue__):
             return
-        # direct_mode = limit or no Xenon in direct_electron_targets: no S2 signals
-        if not self.xenon_s2_results():
-            return
-
         if ("Xenon10_signal" not in self.last_results) and ("Xenon1T_signal" not in self.last_results):
             logger.warning("XENON10 or XENON1T signal not found, exclusion limits computation for electronic recoil is disabled.")
             return
@@ -4801,7 +4788,7 @@ class MADDMRunCmd(cmd.CmdShell):
 
         if self.mode['direct_electron'] and (mdm <= self.maddm_card['direct_electron_dm_mass_max'] or self.maddm_card['direct_electron_mode']=='always'):
 
-            # XENON10 / XENON1T S2-only results exist only with the Xenon rates (direct_mode, direct_electron_targets)
+            # XENON10 / XENON1T S2-only results (the Xenon rates are always computed, also if not written)
             has_s2 = 'Xenon10_signal' in self.last_results
             sigma_e = self.last_results['sigma_e']
             width = 27
@@ -6187,14 +6174,14 @@ class MadDMSelector(cmd.ControlSwitch, common_run.AskforEditCard):
         self.special_shortcut.update({'nevents': ([int],['Main:numberOfEvents %(0)s']),
                                       'fast':([],[lambda self: self.pass_to_fast_mode]),
                                       'precise':([],[lambda self: self.pass_to_precise_mode]),
-                                      'limit':([],['direct_mode limit']),
-                                      'limit_and_rates':([],['direct_mode limit_and_rates'])
+                                      'limit':([],[lambda self: self.direct_mode_removed]),
+                                      'limit_and_rates':([],[lambda self: self.direct_mode_removed])
                                       })
         self.special_shortcut_help.update({'nevents': 'number of events to generate for indirect detection if sigmav_method is madevent/reshuffling',
                                            'fast': 'modify the maddm_card to favor fast computation (but less precise) of the indirect mode',
                                            'precise': 'modify the maddm_card to favor accuracy over speed computation for the indirect mode',
-                                           'limit': 'direct detection: compute only the cross sections and the exclusion limits (direct_mode limit)',
-                                           'limit_and_rates': 'direct detection: also compute and save the recoil spectra (direct_mode limit_and_rates)'
+                                           'limit': 'removed: the direct detection rates are always computed',
+                                           'limit_and_rates': 'removed: the direct detection rates are always computed'
                                           }
                                           )
     
@@ -6202,6 +6189,11 @@ class MadDMSelector(cmd.ControlSwitch, common_run.AskforEditCard):
         return list(self.maddm.keys()) 
 
     
+    def direct_mode_removed(self):
+        """the old shortcuts 'set limit' and 'set limit_and_rates' of the removed direct_mode"""
+        logger.error("direct_mode was removed: the direct detection rates are always computed. "
+                     "direct_nucleon_targets and direct_electron_targets select the spectra that are written.")
+
     def pass_to_fast_mode(self):
         """pass to fast mode according to the paper"""
         
@@ -6481,26 +6473,22 @@ When you are done with such edition, just press enter (or write 'done' or '0')
         logger.info("direct_nucleon flag can take two values: ON/OFF")
         logger.info("  It controls if you are going to compute the DM-nucleon elastic spin-independent and spin-dependent")
         logger.info("  cross sections and the nuclear recoil for direct detection")
-        self.help_direct_mode()
+        self.help_direct_targets()
 
     help_direct = help_direct_nucleon
         
     def help_direct_electron(self):
         logger.info("direct_electron flag can take two values: ON/OFF")
         logger.info("  It controls if you are going to compute the electronic recoil for direct detection")
-        self.help_direct_mode()
+        self.help_direct_targets()
 
-    def help_direct_mode(self):
-        logger.info("  for direct_nucleon and direct_electron the maddm_card parameter direct_mode can be")
-        logger.info("    limit:           only the cross sections and the exclusion limits")
-        logger.info("    limit_and_rates: also the recoil spectra of direct_nucleon_targets (%s) in dRdE_nucleon.dat"
-                    % ', '.join(DD_NUCLEON_TARGETS))
-        logger.info("                     and of direct_electron_targets (%s) in dRdE_electron.dat (si: dRdE_electron_Si.dat"
+    def help_direct_targets(self):
+        logger.info("  the recoil rates are always computed; the maddm_card parameters select the spectra written:")
+        logger.info("    direct_nucleon_targets (%s): dRdE_nucleon.dat" % ', '.join(DD_NUCLEON_TARGETS))
+        logger.info("    direct_electron_targets (%s): dRdE_electron.dat (si: dRdE_electron_Si.dat and"
                     % ', '.join(DD_ELECTRON_TARGETS))
-        logger.info("                     and dRdQ_electron_Si.dat, rate per electron-hole pair); with xe also")
-        logger.info("                     dRdne_electron_XENON10.dat (rate per number of electrons), dRdS2_electron_XENON10.dat,")
-        logger.info("                     dRdS2_electron_XENON1T.dat and the XENON10/XENON1T results")
-        logger.info("  A quick way to set it up is to type: 'set limit' or 'set limit_and_rates'")
+        logger.info("      dRdQ_electron_Si.dat, rate per electron-hole pair); with xe also dRdne_electron_XENON10.dat")
+        logger.info("      (rate per number of electrons), dRdS2_electron_XENON10.dat and dRdS2_electron_XENON1T.dat")
         
     def help_relic(self):
         logger.info("relic flag can take two values: ON/OFF")
@@ -6927,21 +6915,16 @@ class MadDMCard(banner_mod.RunCard):
         self.add_param('direct_modulation', False, include=False)
         self.add_param('day_bins', 12, include=False)
 
-        # Direct detection output: 'limit' = cross sections and exclusion limits only, 'limit_and_rates' = also
-        # the recoil spectra (dRdE_nucleon.dat, dRdE_electron.dat, dRdS2_electron_XENON*.dat) and the XENON10 /
-        # XENON1T DM-electron results, which need the Xenon rates
-        self.add_param('direct_mode', 'limit_and_rates', allowed=['limit', 'limit_and_rates'], include=False,
-                       comment="limit: only the exclusion limits; limit_and_rates: also the recoil spectra")
-        # targets of the recoil spectra (one column per target in the same file; values checked in check_validity
+        # targets of the recoil spectra written (the rates are always computed) (one column per target in the same file; values checked in check_validity
         # against DD_NUCLEON_TARGETS, DD_ELECTRON_TARGETS: the unit tests exec default_setup alone)
         self.add_param('direct_nucleon_targets', ['xe'], typelist=str, include=False,
                        comment='targets of dRdE_nucleon.dat: one or more of xe, ge, ar, f')
         self.add_param('direct_electron_targets', ['xe'], typelist=str, include=False,
                        comment='targets of the DM-electron rates: one or more of xe, ar (dRdE_electron.dat), si (dRdE_electron_Si.dat, dRdQ_electron_Si.dat)')
-        # nuclear structure of the DM-nucleus spectra saved with direct_mode = limit_and_rates: chiral EFT
+        # nuclear structure of the DM-nucleus spectra saved in dRdE_nucleon.dat: chiral EFT
         # (SI: Hoferichter, Klos, Menendez, Schwenk 2019; SD: Hoferichter, Menendez, Schwenk 2020, with the two-body
-        # currents) or the one-body NREFT responses (O_1, O_4). The equivalent cross sections compared with the LZ
-        # limits always use the chiral EFT.
+        # currents) or the one-body NREFT responses (O_1, O_4). The ratios R of the DM-nucleon limits always use the
+        # chiral EFT.
         self.add_param('dd_nuclear_responses', 'chiral_eft', allowed=['chiral_eft', 'nreft'], include=False,
                        comment='nuclear responses of dRdE_nucleon.dat: chiral_eft or nreft')
 

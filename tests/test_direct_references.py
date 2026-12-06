@@ -121,6 +121,32 @@ class ReferenceTests(unittest.TestCase):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
         return scope
 
+    def test_direct_mode_is_gone(self):
+        """the direct detection rates are always computed: no direct_mode in the cards nor in MADDMRunCmd, and the
+        old shortcuts 'set limit' / 'set limit_and_rates' log an error naming the removal"""
+        import ast
+        from test_sigmav_channel_limits import ENV
+        for card in ('maddm_card.dat', 'maddm_card_full.dat'):
+            self.assertNotIn('direct_mode', (refs.ROOT/'Templates'/'Cards'/card).read_text())
+        tree = ast.parse((refs.ROOT/'maddm_run_interface.py').read_text())
+        self.assertFalse([n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                          and n.func.attr == 'add_param' and n.args
+                          and getattr(n.args[0], 'value', None) == 'direct_mode'])
+        run = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MADDMRunCmd')
+        self.assertNotIn('direct_rates', [n.name for n in run.body if isinstance(n, ast.FunctionDef)])
+        selector = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MadDMSelector')
+        method = next(n for n in selector.body if isinstance(n, ast.FunctionDef) and n.name == 'direct_mode_removed')
+        scope = dict(ENV)
+        exec(compile(ast.Module(body=[method], type_ignores=[]), 'maddm_run_interface.py', 'exec'), scope)
+        with self.assertLogs('sigmav_test', level='ERROR') as log:
+            scope['direct_mode_removed'](None)
+        self.assertIn('direct_mode was removed', log.output[0])
+        shortcuts = next(n for n in ast.walk(selector) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                         and n.func.attr == 'update' and 'special_shortcut' == getattr(n.func.value, 'attr', ''))
+        entries = dict((k.value, ast.unparse(v)) for k, v in zip(shortcuts.args[0].keys, shortcuts.args[0].values))
+        for name in ('limit', 'limit_and_rates'):
+            self.assertIn('direct_mode_removed', entries[name])
+
     def test_pico_ratio_uses_the_pico_signal_model_and_halo(self):
         """R_DD_PICO of a proton-only SD model with the real RAPIDD inputs: the reference model of the PICO-60 curve
         is the one-body Fitz2012 rate (the PICO signal model), 1.31 times the HMS one, so R_PICO = sigma_SD^p /
