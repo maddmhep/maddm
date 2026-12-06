@@ -41,7 +41,7 @@ class ReferenceTests(unittest.TestCase):
                 self.assertAlmostEqual(native[key]/1e-42, 1.)
                 self.assertAlmostEqual(double[key]/native[key], .5)
             self.assertEqual(refs.evaluate(1e3, rhoDM=.6, root=root)['SigmaN_fog_SI'], -1.)
-            mass, sigma = refs.curves(.6, root=root)['SigmaN_fog_SD_n']
+            mass, sigma = refs.fog_tables(.6, root=root)['SigmaN_fog_SD_n']
             np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
         with tempfile.TemporaryDirectory() as folder:
             missing = refs.evaluate(10., rhoDM=.3, root=folder)
@@ -99,10 +99,10 @@ class ReferenceTests(unittest.TestCase):
                 self.assertAlmostEqual(value(10.*top[0])/(5.*top[1]), 1., places=10)
                 self.assertEqual(value(2e15), -1)
         limits.set_rhoDM(.3)
-        mass, sigma, table_max = limits.dd_limit_curve('si_xlzd_200ty', 1e9)
+        mass, sigma, table_max = limits.dd_limit_table('si_xlzd_200ty', 1e9)
         self.assertEqual(mass[-1], 1e9)
         self.assertEqual(table_max, np.loadtxt(xlzd/'XLZD_SI_200ty.dat')[:, 0].max())
-        self.assertIsNone(limits.dd_limit_curve('missing', 1e3))
+        self.assertIsNone(limits.dd_limit_table('missing', 1e3))
 
     @staticmethod
     def run_scope(*methods, **extra):
@@ -160,7 +160,7 @@ class ReferenceTests(unittest.TestCase):
             sys.path.insert(0, str(rapidd_dir))
         import rapidd
         from rapidd import chiral_eft as ce
-        from rapidd.calc_dRdE import rescaling_inputs_mdm
+        from rapidd.calc_dRdE import nucleon_counts_mdm
         from rapidd.alpha_map import sigmaSD_nucleon_mdm
         card = {'rhoDM': 0.3, 'vmp': 238., 'vescape': 544., 'vSun_r': 11.1, 'vSun_phi': 12.2, 'vSun_theta': 7.3,
                 'vEarth_mod': 29.8,
@@ -178,61 +178,96 @@ class ReferenceTests(unittest.TestCase):
                 self.assertLess(sig_n, 1e-12 * sig_p)
                 sigma = {'SI_p': 0., 'SI_n': 0., 'SD_p': sig_p, 'SD_n': sig_n}
                 lim = {'PICO': {'SD_p': 0.5 * sig_p}}
-                pico = s['dd_rescaled_results'](
-                    rescaling_inputs_mdm(card, alphaq, m, ('PICO',), halo_path=ce.PICO60_HALO_PATH), lim, sigma)
+                counts = nucleon_counts_mdm(card, alphaq, m, ('PICO60',), halo_path=ce.PICO60_HALO_PATH)['PICO60']
+                pico = s['dd_rescaled_results']({'PICO': counts}, lim, sigma)
                 self.assertAlmostEqual(pico['R_DD_PICO'] * 1.31 / 2., 1., delta=0.01)
                 self.assertAlmostEqual(pico['lim_sigmaN_SD_p_resc_PICO'] / (1.31 * 0.5 * sig_p), 1., delta=0.01)
-                shm = s['dd_rescaled_results'](rescaling_inputs_mdm(card, alphaq, m, ('PICO',)), lim, sigma)
+                self.assertEqual(pico['lim_sigmaN_SD_p_PICO'], 0.5 * sig_p)
+                shm = s['dd_rescaled_results']({'PICO': nucleon_counts_mdm(card, alphaq, m, ('PICO60',))['PICO60']},
+                                               lim, sigma)
                 if m == 100.:
                     self.assertTrue(1.05 < shm['R_DD_PICO'] / pico['R_DD_PICO'] < 1.15)
         finally:
             rapidd.read_halo(rapidd.halo_path)
 
-    def test_rescaling_ratio_curve_choice_and_special_values(self):
-        """R = sigma_eq/sigma_lim of the preferred curve with a limit (fallback otherwise); rescaled limit
-        sigma_X/R; -1 no limit, -2 no sensitivity (R = 0) or zero cross section"""
+    def test_ratio_limit_choice_and_special_values(self):
+        """R = N_model / (sigma_lim N_ref/sigma) of the preferred limit with a value (fallback otherwise); rescaled
+        limit sigma_X/R; -1 no limit, no reference table or no model rate, 0 no signal; -2 no sensitivity (R = 0) or
+        zero cross section"""
         s = self.run_scope()
-        R, curve = s['dd_rescaling']({'SI': 2e-47, 'SD_n': 4e-42, 'SD_p': 1e-40}, ('SD_n', 'SI', 'SD_p'),
-                                     {'SI': 1e-47, 'SD_n': 1e-41, 'SD_p': 1e-40})
-        self.assertEqual(curve, 'SD_n'); self.assertAlmostEqual(R, 0.4)
-        # the preferred curve has no limit at this mass (-1) or no reference signal (nan): fallback
-        R, curve = s['dd_rescaling']({'SI': 2e-47, 'SD_n': 4e-42, 'SD_p': 1e-40}, ('SD_n', 'SI', 'SD_p'),
-                                     {'SI': 1e-47, 'SD_n': -1, 'SD_p': 1e-40})
-        self.assertEqual(curve, 'SI'); self.assertAlmostEqual(R, 2.)
-        R, curve = s['dd_rescaling']({'SD_p': float('nan')}, ('SD_p',), {'SD_p': 1e-40})
-        self.assertEqual((R, curve), (-1., ''))
-        self.assertEqual(s['dd_rescaling']({'SD_p': 0.}, ('SD_p',), {'SD_p': 1e-40}), (0., 'SD_p'))
+        self.assertNotIn('DD_EQUIVALENT_KEYS', s)
+        self.assertNotIn('dd_rescaling', s)
+        lz = {'model': 2., 'ref_per_sigma': {'SI': 1e47, 'SD_n': 0.5e42, 'SD_p': 1e40}, 'limits': ('SD_n', 'SI', 'SD_p')}
+        published = {'SI': 1e-47, 'SD_n': 1e-41, 'SD_p': 1e-40}
+        R, limit = s['dd_ratio'](lz, published)
+        self.assertEqual(limit, 'SD_n'); self.assertAlmostEqual(R, 0.4)
+        # the preferred limit has no value at this mass (-1): fallback
+        R, limit = s['dd_ratio'](lz, dict(published, SD_n=-1))
+        self.assertEqual(limit, 'SI'); self.assertAlmostEqual(R, 2.)
+        # no reference counts (below the first nonzero mass, or nan: no table): (-1, '')
+        for bad in (0., float('nan'), float('inf'), -3.):
+            self.assertEqual(s['dd_ratio']({'model': 2., 'ref_per_sigma': {'SD_p': bad}, 'limits': ('SD_p',)},
+                                           {'SD_p': 1e-40}), (-1., ''))
+        # model without signal: (0, limit); model rate unavailable: (-1, '')
+        self.assertEqual(s['dd_ratio']({'model': 0., 'ref_per_sigma': {'SD_p': 1e40}, 'limits': ('SD_p',)},
+                                       {'SD_p': 1e-40}), (0., 'SD_p'))
+        self.assertEqual(s['dd_ratio']({'model': float('nan'), 'ref_per_sigma': {'SD_p': 1e40}, 'limits': ('SD_p',)},
+                                       {'SD_p': 1e-40}), (-1., ''))
+        self.assertEqual(s['dd_ratio'](None, published), (-1., ''))
+        sig_ratio = s['dd_signal_ratio']
+        self.assertAlmostEqual(sig_ratio(lz, 'SI', 1e-47), 2.)
+        self.assertEqual(sig_ratio(lz, 'SI', 0.), -1.)
+        self.assertEqual(sig_ratio(lz, 'missing', 1e-47), -1.)
         lim = s['dd_rescaled_limit']
         self.assertAlmostEqual(lim(1e-46, 0.5), 2e-46)
         self.assertEqual(lim(1e-46, -1.), -1.)
         self.assertEqual(lim(-1., 0.5), -1.)
         self.assertEqual(lim(1e-46, 0.), -2.)
         self.assertEqual(lim(0., 0.5), -2.)
-        # all the keys of one point; XLZD uses the LZ inputs with its own limits
-        inputs = {'LZ': {'sigma_eq': {'SI': 2e-47, 'SD_n': 1e-43, 'SD_p': 1e-42}, 'curves': ('SI', 'SD_n', 'SD_p')},
-                  'PICO': {'sigma_eq': {'SD_p': 0.}, 'curves': ('SD_p',)}}
+        # all the keys of one point; XLZD uses the LZ counts with its own limits
+        inputs = {'LZ': {'model': 2., 'ref_per_sigma': {'SI': 1e47, 'SD_n': 2e42, 'SD_p': 2e41},
+                         'limits': ('SI', 'SD_n', 'SD_p')},
+                  'PICO': {'model': 0., 'ref_per_sigma': {'SD_p': 1e40}, 'limits': ('SD_p',)}}
         limits = {'LZ': {'SI': 1e-47, 'SD_n': 1e-42, 'SD_p': 1e-41}, 'PICO': {'SD_p': 1e-40},
                   'XLZD': {'SI': 1e-49, 'SD_n': 1e-44, 'SD_p': 1e-43}}
         sig = {'SI_p': 1e-46, 'SI_n': 4e-46, 'SD_p': 0., 'SD_n': 1e-44}
         out = s['dd_rescaled_results'](inputs, limits, sig)
-        self.assertAlmostEqual(out['R_DD_LZ'], 2.); self.assertEqual(out['DD_LZ_curve'], 'SI')
-        self.assertEqual(out['DD_LZ_curve_code'], 1)
+        self.assertAlmostEqual(out['R_DD_LZ'], 2.); self.assertEqual(out['DD_LZ_limit'], 'SI')
+        self.assertEqual(out['DD_LZ_limit_code'], 1)
         self.assertEqual(out['R_DD_PICO'], 0.)
         self.assertAlmostEqual(out['R_DD_XLZD'], 200.)
         self.assertAlmostEqual(out['lim_sigmaN_SI_n_resc_LZ'], 2e-46)
         self.assertEqual(out['lim_sigmaN_SD_p_resc_LZ'], -2.)
         self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -2.)
         self.assertAlmostEqual(out['lim_sigmaN_SD_n_resc_XLZD'], 5e-47)
+        # the published limits used, saved even if redundant
+        self.assertEqual(out['lim_sigmaN_SI_p_LZ'], 1e-47); self.assertEqual(out['lim_sigmaN_SI_n_LZ'], 1e-47)
+        self.assertEqual(out['lim_sigmaN_SD_n_XLZD'], 1e-44); self.assertEqual(out['lim_sigmaN_SD_p_PICO'], 1e-40)
+        self.assertEqual(out['lim_sigmaN_SI_p_PICO'], -1.)
+        self.assertFalse([k for k in out if 'curve' in k])
         # no DM-quark process: no inputs, everything -1
         out = s['dd_rescaled_results'](None, limits, dict.fromkeys(sig, -1.))
-        self.assertEqual(out['R_DD_LZ'], -1.); self.assertEqual(out['DD_LZ_curve_code'], -1)
+        self.assertEqual(out['R_DD_LZ'], -1.); self.assertEqual(out['DD_LZ_limit_code'], -1)
         self.assertEqual(out['lim_sigmaN_SI_p_resc_PICO'], -1.)
-        # neutrino fog on the curve of R_LZ: sigma_eq / fog; -1 without inputs, curve or fog
-        fog = {'SigmaN_fog_SI': 1e-48, 'SigmaN_fog_SD_n': -1.}
-        self.assertAlmostEqual(s['dd_fog_ratio'](inputs, 'SI', fog), 20.)
-        self.assertEqual(s['dd_fog_ratio'](inputs, 'SD_n', fog), -1.)
-        self.assertEqual(s['dd_fog_ratio'](None, 'SI', fog), -1.)
-        self.assertEqual(s['dd_fog_ratio'](inputs, '', fog), -1.)
+        # neutrino fog: N_model^fog / N_ref^fog(sigma_fog) of the reference model of R_DD_LZ
+        fog = {'model': 2., 'ref_per_sigma': {'SI': 1e47}}
+        self.assertAlmostEqual(s['dd_fog_ratio'](fog, 'SI', 1e-48), 20.)
+        self.assertEqual(s['dd_fog_ratio'](fog, 'SD_n', 1e-48), -1.)
+        self.assertEqual(s['dd_fog_ratio'](None, 'SI', 1e-48), -1.)
+        self.assertEqual(s['dd_fog_ratio'](fog, '', 1e-48), -1.)
+        self.assertEqual(s['dd_fog_ratio'](fog, 'SI', -1.), -1.)
+        self.assertEqual(s['dd_fog_ratio'](dict(fog, model=0.), 'SI', 1e-48), 0.)
+
+    def test_measurement_ratios(self):
+        """R_DD_meas_<X> = N_model^LZ / N_ref,X^LZ(sigma_meas,X) of the gaussian DM-nucleon likelihood"""
+        s = self.run_scope()
+        inputs = {'LZ': {'model': 5., 'ref_per_sigma': {'SI': 5e46, 'SD_n': 1e41, 'SD_p': 1e40},
+                         'limits': ('SI', 'SD_n', 'SD_p')}}
+        out = s['dd_measurement_ratios'](inputs, {'SI': 2e-47, 'SD_p': -1})
+        self.assertEqual(set(out), {'R_DD_meas_SI', 'R_DD_meas_SD_p', 'R_DD_meas_SD_n'})
+        self.assertAlmostEqual(out['R_DD_meas_SI'], 5.)
+        self.assertEqual(out['R_DD_meas_SD_p'], -1.); self.assertEqual(out['R_DD_meas_SD_n'], -1.)
+        self.assertTrue(all(v == -1. for v in s['dd_measurement_ratios'](None, {'SI': 2e-47}).values()))
 
     def test_scan_columns_and_their_notes(self):
         """DM-nucleon scan columns: R per experiment with the curve code (none for PICO-60), the SI fraction and the
@@ -246,15 +281,21 @@ class ReferenceTests(unittest.TestCase):
         h = types.SimpleNamespace(xlzd_exposure=lambda: '200ty', save_MadDM_card=lambda **k: None)
         h.dd_experiments = types.MethodType(s['dd_experiments'], h)
         keys = s['dd_scan_keys'](h)
-        self.assertEqual(keys, ['R_DD_LZ', 'DD_LZ_curve_code', 'R_DD_PICO', 'R_DD_XLZD', 'DD_XLZD_curve_code',
-                                'DD_LZ_SI_fraction', 'R_fog_Xe'])
+        self.assertEqual(keys, ['R_DD_LZ', 'DD_LZ_limit_code', 'R_DD_PICO', 'R_DD_XLZD', 'DD_XLZD_limit_code',
+                                'DD_LZ_SI_fraction', 'R_fog_Xe',
+                                'lim_sigmaN_SI_p_LZ', 'lim_sigmaN_SI_n_LZ', 'lim_sigmaN_SD_p_LZ', 'lim_sigmaN_SD_n_LZ',
+                                'lim_sigmaN_SD_p_PICO', 'lim_sigmaN_SI_p_XLZD', 'lim_sigmaN_SI_n_XLZD',
+                                'lim_sigmaN_SD_p_XLZD', 'lim_sigmaN_SD_n_XLZD',
+                                'SigmaN_fog_SI', 'SigmaN_fog_SD_p', 'SigmaN_fog_SD_n'])
+        self.assertFalse([n for _, n in s['SCAN_COLUMN_NOTES'] if 'curve' in n])
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp)/'scan.txt')
             s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT'] + keys, header=True)
             text = Path(path).read_text()
         self.assertIn('# [04] : R_DD_LZ', text)
-        self.assertIn('curve_code: published curve used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p', text)
-        for name in ('DD_LZ_SI_fraction:', 'R_fog_Xe:', 'lim_sigma_e_<experiment>:'):
+        self.assertIn('limit_code: published limit used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p', text)
+        for name in ('DD_LZ_SI_fraction:', 'R_fog_Xe:', 'lim_sigma_e_<experiment>:', 'lim_sigmaN_<X>_<experiment>:',
+                     'SigmaN_fog_<X>:'):
             self.assertIn('# ' + name, text)
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp)/'scan.txt')
@@ -268,8 +309,8 @@ class ReferenceTests(unittest.TestCase):
         s = self.run_scope('direct_detection_table', 'xlzd_exposure', 'dd_experiments')
         s['ExpConstraints'] = types.SimpleNamespace(XLZD_EXPOSURES=('200ty', '1000ty'))
         res = {'sigmaN_SI_p': 1e-46, 'sigmaN_SI_n': 0., 'sigmaN_SD_p': 1e-40, 'sigmaN_SD_n': 1e-41,
-               'R_DD_LZ': 0.4, 'DD_LZ_curve': 'SI', 'R_DD_PICO': 0.03, 'DD_PICO_curve': 'SD_p',
-               'R_DD_XLZD': 3.1, 'DD_XLZD_curve': 'SI'}
+               'R_DD_LZ': 0.4, 'DD_LZ_limit': 'SI', 'R_DD_PICO': 0.03, 'DD_PICO_limit': 'SD_p',
+               'R_DD_XLZD': 3.1, 'DD_XLZD_limit': 'SI'}
         for X in ('SI_p', 'SI_n', 'SD_p', 'SD_n'):
             for e in ('LZ', 'PICO', 'XLZD'):
                 res['lim_sigmaN_%s_resc_%s' % (X, e)] = 1e-45
@@ -279,7 +320,7 @@ class ReferenceTests(unittest.TestCase):
         t = h.direct_detection_table()
         self.assertEqual([v['exp'] for v in t['verdicts']], ['LZ', 'PICO'])
         self.assertEqual(t['verdicts'][0]['R'], 0.4)
-        self.assertIn('SI curve', t['verdicts'][0]['label'])
+        self.assertIn('SI limit', t['verdicts'][0]['label'])
         self.assertEqual([r['n'] for r in t['rows']], ['SigmaN_SI_p', 'SigmaN_SI_n', 'SigmaN_SD_p', 'SigmaN_SD_n'])
         self.assertEqual(t['rows'][1]['sig'], 0.)
         self.assertEqual(set(t['rows'][0]['lims']), {'LZ', 'PICO'})
@@ -463,7 +504,7 @@ class ReferenceTests(unittest.TestCase):
             self.assertTrue(all(outside[k] == -1. for k in refs.E_FOG_KEYS + refs.E_FOG_RATIO_KEYS))
             self.assertEqual(len(outside[refs.E_FOG_WARNINGS]), len(refs.E_FOG_TARGETS))
             self.assertEqual(refs.evaluate_electron(.01, sigma_e=-1, root=root)['R_fog_e_Xe'], -1.)
-            mass, sigma = refs.electron_curves(.6, root=root)['Sigma_e_fog_Si']
+            mass, sigma = refs.electron_fog_tables(.6, root=root)['Sigma_e_fog_Si']
             np.testing.assert_allclose(mass, [1e-3, .1]); np.testing.assert_allclose(sigma, [.5e-40, .5e-44])
         with tempfile.TemporaryDirectory() as folder:
             missing = refs.evaluate_electron(.01, sigma_e=1e-40, root=folder)
@@ -670,7 +711,7 @@ class DirectReportTests(unittest.TestCase):
         h.maddm_card.update(xlzd_limits='off', direct_electron_dm_mass_max=1., direct_electron_mode='always')
         res = h.last_results
         res.update(xsi=xsi, sigmaN_SI_p=5.13e-41, sigmaN_SI_n=5.14e-41, sigmaN_SD_p=0., sigmaN_SD_n=0.,
-                   R_DD_LZ=7.82e5, DD_LZ_curve='SI', R_DD_PICO=600., DD_PICO_curve='SD_p', DD_LZ_SI_fraction=1.,
+                   R_DD_LZ=7.82e5, DD_LZ_limit='SI', R_DD_PICO=600., DD_PICO_limit='SD_p', DD_LZ_SI_fraction=1.,
                    R_fog_Xe=1.17e7, SigmaN_fog_SI=4.33e-48, SigmaN_fog_SD_p=1.95e-40, SigmaN_fog_SD_n=1.06e-42,
                    DD_reference_warnings=[], dd_light_mediator_warning=0, dd_e_light_mediator_warning=0,
                    sigma_e=2.02e-48, lim_sigma_e_XENONnT=1.54e-41, lim_sigma_e_XENONnT_rescaled=3.01e-41,
@@ -741,7 +782,7 @@ class DirectReportTests(unittest.TestCase):
 
         self.assertIn('# Direct Detection - Nuclear Recoil', text)
         self.assertIn('# Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = 3.10e-01.', text)
-        self.assertIn('R_DD_LZ                       = [2.42e+05, 7.82e+05] # LZ 2024 (Xe, SI curve)\n', text)
+        self.assertIn('R_DD_LZ                       = [2.42e+05, 7.82e+05] # LZ 2024 (Xe, SI limit)\n', text)
         self.assertNotIn('EXCLUDED', text)
         self.assertIn('# [Model (Thermal), Model (All DM), LZ 2024 ul, PICO-60 ul]', text)
         self.assertIn('SigmaN_SD_p                   = [0.00e+00, 0.00e+00, -2.00e+00, -2.00e+00]', text)
@@ -771,7 +812,7 @@ class DirectReportTests(unittest.TestCase):
                              ['7.82e+05', '6.00e+02'])
             self.assertIn('# Assuming All DM.', text)
             self.assertNotIn('Thermal', text)
-            self.assertIn('R_DD_PICO                     = 6.00e+02    # PICO-60 (F, SD_p curve)\n', text)
+            self.assertIn('R_DD_PICO                     = 6.00e+02    # PICO-60 (F, SD_p limit)\n', text)
             self.assertIn('Xenon10_pvalue                = 5.00e-01', text)
             self.assertIn('R_fog_e_Xe                    = 1.68e-04', text)
 
@@ -782,7 +823,7 @@ class DirectReportTests(unittest.TestCase):
             h = self.harness(directory, .5)
             h.maddm_card['xlzd_limits'] = '200ty'
             res = h.last_results
-            res.update(sigmaN_SI_p=1e-46, R_DD_XLZD=3., DD_XLZD_curve='SI', lim_sigmaN_SI_p_resc_LZ=1.5e-46,
+            res.update(sigmaN_SI_p=1e-46, R_DD_XLZD=3., DD_XLZD_limit='SI', lim_sigmaN_SI_p_resc_LZ=1.5e-46,
                        lim_sigmaN_SI_p_resc_PICO=1e-44, lim_sigmaN_SI_p_resc_XLZD=1e-48)
             with self.assertLogs('sigmav_test', level='INFO') as logs:
                 h.print_results()

@@ -96,7 +96,7 @@ def evaluate(mass, rhoDM=FOG_RHO, root=ROOT):
     return values
 
 
-def curves(rhoDM=FOG_RHO, root=ROOT):
+def fog_tables(rhoDM=FOG_RHO, root=ROOT):
     """{key: (masses, cross sections rescaled to rhoDM)} of the available fog tables."""
     factor = rho_factor(rhoDM)
     result = {}
@@ -160,7 +160,7 @@ def evaluate_electron(mass, sigma_e=-1., rhoDM=FOG_RHO, root=ROOT):
     return values
 
 
-def electron_curves(rhoDM=FOG_RHO, root=ROOT):
+def electron_fog_tables(rhoDM=FOG_RHO, root=ROOT):
     """{key: (masses [GeV], sigma_e rescaled to rhoDM)} of the available DM-electron fog tables."""
     factor = rho_factor(rhoDM)
     result = {}
