@@ -27,8 +27,6 @@ from pathlib import Path
 
 import numpy as np
 
-DD = [('SI', 'n'), ('SI', 'p'), ('SD', 'n'), ('SD', 'p')]
-DD_COLORS = ['#176b9a', '#28a09d', '#ad4b22', '#d7902a']
 DELTA95 = 2.705543454095404
 
 # Deliberately separated hues; continuous curves use solid/dashed line styles.
@@ -325,16 +323,6 @@ def scan_slices(columns, axis=None, select=None, group_by=None):
     return axis, result
 
 
-def dd_label(kind, nucleon, suffix=''):
-    experiment = ('PICO-60 (2019)' if kind == 'SD' and nucleon == 'p' else 'LZ (2024)')
-    if suffix:
-        # _XLZD: projected XLZD sensitivity (maddm_card xlzd_limits = 200ty or 1000ty)
-        experiment = {'_LZ': 'LZ (2024)', '_XLZD': 'XLZD (projected)'}.get(
-            suffix.upper(), suffix.strip('_').replace('_', ' '))
-    target = 'proton' if nucleon == 'p' else 'neutron'
-    return experiment+'; '+kind+' '+target
-
-
 # DM-nucleon ratios of the scans of MadDM (model signal / signal at the limit, excluded if > 1): (column, label, in
 # the envelope). The coupling at the limit is g_ref R^(-1/power); the XLZD projection and the neutrino fog are
 # references only.
@@ -343,46 +331,8 @@ DD_RATIOS = (('R_DD_LZ', 'LZ (2024)', True), ('R_DD_PICO', 'PICO-60 (2019); SD p
 
 
 def dd_ratio_channels(cols):
-    """DD_RATIOS present in the scan; scans without ratios use dd_channels"""
+    """DD_RATIOS present in the scan; the scans written before the ratios have no DM-nucleon entries"""
     return [c for c in DD_RATIOS if c[0] in cols]
-
-
-# Scans written before the ratios R_DD_* (and before the equivalent cross sections): (prediction column, legend
-# label, [(limit column, label)], color). With the
-# equivalent cross sections of MadDM (sigmaN_<SI|SD_n|SD_p>_eq: the cross section of the reference model of each LZ
-# limit with the same expected LZ signal as the model) the LZ and XLZD limits are compared with them, and the PICO-60
-# SD-proton limit with sigmaN_SD_p. Scans written before (no sigmaN_*_eq column) compare sigma_p and sigma_n.
-DD_EQ = (('SI_eq', 'SI'), ('SD_n_eq', 'SD neutron'), ('SD_p_eq', 'SD proton'))
-DD_EQ_COLORS = ['#176b9a', '#28a09d', '#ad4b22', '#d7902a']
-
-
-def dd_channels(cols):
-    if any('sigmaN_' + key in cols for key, _ in DD_EQ):
-        out = []
-        for (key, what), color in zip(DD_EQ, DD_EQ_COLORS):
-            rate = 'sigmaN_' + key
-            limits = [(lim, experiment + '; ' + what) for lim, experiment in
-                      (('lim_' + rate, 'LZ (2024)'), ('lim_' + rate + '_XLZD', 'XLZD (projected)')) if lim in cols]
-            out.append((rate, r'Prediction; $\sigma_{\rm eq}$ ' + what, limits, color))
-        out.append(('sigmaN_SD_p', r'Prediction; $\sigma_{\rm SD}$ proton',
-                    [(lim, 'PICO-60 (2019); SD proton') for lim in ('lim_sigmaN_SD_p',) if lim in cols], DD_EQ_COLORS[3]))
-        return out
-    out = []
-    for (kind, nucleon), color in zip(DD, DD_COLORS):
-        rate = 'sigmaN_' + kind + '_' + nucleon
-        limit = 'lim_' + rate
-        limits = [(key, dd_label(kind, nucleon, key[len(limit):])) for key in cols
-                  if key == limit or key.startswith(limit + '_')]
-        out.append((rate, 'Prediction; ' + kind + ' ' + ('proton' if nucleon == 'p' else 'neutron'), limits, color))
-    return out
-
-
-def fog_predictions(cols):
-    """(neutrino-fog column, prediction compared with it, label): the equivalent cross sections when available"""
-    eq = any('sigmaN_' + key in cols for key, _ in DD_EQ)
-    return [('SigmaN_fog_SI', 'sigmaN_SI_eq' if eq else 'sigmaN_SI_p', 'Xe neutrino fog; SI' + ('' if eq else ' (equal p/n)')),
-            ('SigmaN_fog_SD_p', 'sigmaN_SD_p_eq' if eq else 'sigmaN_SD_p', 'Xe neutrino fog; SD proton'),
-            ('SigmaN_fog_SD_n', 'sigmaN_SD_n_eq' if eq else 'sigmaN_SD_n', 'Xe neutrino fog; SD neutron')]
 
 
 # (published, rescaled) columns of the same DM-electron limit (MadDM ExpConstraints.DME_RESCALED_PAIRS)
@@ -459,25 +409,13 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
             upper_keys.append(key)
         return y
     # coupling at which each experiment reaches its limit: from the ratios R_DD_* (R = 1 at the limit, R scales as
-    # g^power); older scans: the equivalent cross sections for LZ / XLZD, sigma_SD_p for PICO-60 (sigma_p, sigma_n
-    # for the scans written before the equivalent cross sections)
+    # g^power); the scans written before the ratios have no DM-nucleon entries
     ratios = dd_ratio_channels(cols)
     for column, label, in_envelope in ratios:
         key = column[len('R_DD_'):] if column.startswith('R_DD_') else column
         add(key, column, 1., dd_nucleon_power, in_envelope)
         targets[key] = column
         dd_lines.append((key, label, '#777777', '--' if in_envelope else ':'))
-    for rate, _, limits, color in ([] if ratios else dd_channels(cols)):
-        for limit_key, label in limits:
-            key = limit_key[len('lim_sigmaN_'):]
-            add(key, rate, numeric(cols, limit_key), dd_nucleon_power, 'XLZD' not in limit_key)
-            targets[key] = limit_key
-            dd_lines.append((key, label, color, ':' if 'XLZD' in limit_key else '--'))
-
-    for column, rate, label in ([] if ratios else fog_predictions(cols)):
-        add(column, rate, numeric(cols, column), dd_nucleon_power, False)
-        targets[column] = column
-        dd_lines.append((column, label, '#777777', ':'))
 
     electron_limits = [key for key in cols if key.startswith('lim_sigma_e_')]
     if electron_limit_column is not None and numeric(cols, electron_limit_column) is None:

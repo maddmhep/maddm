@@ -678,17 +678,15 @@ class ReferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             cols={'run':np.array(['a','b','c']),'mass#1':np.array([10.,50.,100.]),
-                  'sigmaN_SI_p':np.full(3,1e-45),'lim_sigmaN_SI_p':np.full(3,1e-46),
-                  'lim_sigmaN_SI_p_XLZD':np.full(3,1e-49),
-                  'SigmaN_fog_SI':np.full(3,1e-50)}
+                  'sigmaN_SI_p':np.full(3,1e-45),'R_DD_LZ':np.full(3,10.),
+                  'R_DD_XLZD':np.full(3,1e4),'R_fog_Xe':np.full(3,1e5)}
             result=SUMMARY.generate(cols,root,'reference')
-            self.assertIn('SigmaN_fog_SI',result['plots']['dd_comparison']['columns'])
-            self.assertIn('lim_sigmaN_SI_p_XLZD',result['plots']['dd_limits']['columns'])
-            self.assertEqual(SUMMARY.dd_label('SI','p','_XLZD'),'XLZD (projected); SI proton')
+            for key in ('lim_sigmaN_SI_p_resc_fog','lim_sigmaN_SI_p_resc_XLZD','lim_sigmaN_SI_p_resc_LZ'):
+                self.assertIn(key,result['plots']['dd_comparison']['columns'])
             path=root/'scan.txt';scan_file(path,cols)
             curves,meta=COUPLING.generate(path,coupling=.1)
-            self.assertIn('SigmaN_fog_SI',curves)
-            self.assertEqual(meta['envelope_inputs'],['SI_p'])
+            self.assertIn('R_fog_Xe',curves); self.assertIn('XLZD',curves)
+            self.assertEqual(meta['envelope_inputs'],['LZ'])
             np.testing.assert_allclose(curves['upper_envelope'],.1*(.1**.25))
 
 

@@ -46,10 +46,7 @@ class ScanPlotsTests(unittest.TestCase):
 
     def test_two_mass_direct_only_includes_electrons_and_all_nuclear_limits(self):
         cols = self.base()
-        cols.update(sigmaN_SD_p=np.array([1e-40,2e-40,3e-40]),
-                    lim_sigmaN_SD_p=np.array([2e-41,3e-41,4e-41]),
-                    lim_sigmaN_SD_p_LZ=np.array([-1.,1e-41,2e-41]),
-                    sigma_e=np.array([1e-38,2e-38,3e-38]),
+        cols.update(sigma_e=np.array([1e-38,2e-38,3e-38]),
                     lim_sigma_e=np.array([-1.,3e-39,5e-39]),
                     lim_sigma_e_rescaled=np.array([-1.,2e-39,4e-39]),
                     lim_sigma_e_Xenon10=np.array([1e-38,2e-38,-1.]))
@@ -59,13 +56,10 @@ class ScanPlotsTests(unittest.TestCase):
         for result in manifest['plots'].values():
             colors=[style['color'] for style in result['styles']]
             self.assertEqual(len(colors),len(set(colors)))
-        self.assertIn('lim_sigmaN_SD_p_LZ', manifest['plots']['dd_limits']['columns'])
         self.assertIn('relic_density', manifest['skipped'])
         path = self.root/'direct.txt'
         scan_file(path, cols)
         curves, meta = COUPLING.generate(path, coupling=.2)
-        expected = .2*(cols['lim_sigmaN_SD_p']/cols['sigmaN_SD_p'])**.25
-        np.testing.assert_allclose(curves['SD_p'], expected)
         # scans written before the DM-electron limits were named after the experiment
         self.assertIn('electron_XENON10', meta['envelope_inputs'])
         self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
@@ -113,38 +107,6 @@ class ScanPlotsTests(unittest.TestCase):
         self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
         self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
 
-    def test_direct_nucleon_uses_equivalent_cross_sections(self):
-        """LZ / XLZD limits and the neutrino fog against sigmaN_*_eq, PICO-60 against sigmaN_SD_p; the sigma_p,
-        sigma_n limits of the same scan are not plotted"""
-        cols = self.base()
-        n = lambda *v: np.array(v, float)
-        cols.update(sigmaN_SI_p=n(1e-46, 2e-46, 3e-46), sigmaN_SI_n=n(1e-46, 2e-46, 3e-46),
-                    sigmaN_SD_p=n(1e-40, 2e-40, 3e-40), sigmaN_SD_n=n(1e-41, 2e-41, 3e-41),
-                    lim_sigmaN_SI_p=n(1e-47, 1e-47, 1e-47), lim_sigmaN_SI_n=n(1e-47, 1e-47, 1e-47),
-                    lim_sigmaN_SD_p=n(2e-41, 3e-41, 4e-41), lim_sigmaN_SD_p_LZ=n(1e-41, 1e-41, 2e-41),
-                    lim_sigmaN_SD_n=n(1e-42, 1e-42, 1e-42),
-                    sigmaN_SI_eq=n(5e-47, 6e-47, 7e-47), lim_sigmaN_SI_eq=n(1e-47, 1e-47, 1e-47),
-                    sigmaN_SD_n_eq=n(4e-41, 5e-41, 6e-41), lim_sigmaN_SD_n_eq=n(1e-42, 1e-42, 1e-42),
-                    sigmaN_SD_p_eq=n(9e-40, 9e-40, 9e-40), lim_sigmaN_SD_p_eq=n(1e-41, 1e-41, 2e-41),
-                    lim_sigmaN_SI_eq_XLZD=n(1e-49, 1e-49, 1e-49), SigmaN_fog_SI=n(1e-49, 2e-49, 3e-49))
-        manifest = SUMMARY.generate(cols, self.root, 'eq')
-        plotted = manifest['plots']['dd_comparison']['columns']
-        self.assertEqual(sorted(manifest['plots']['dd_limits']['columns']),
-                         sorted(['lim_sigmaN_SI_eq', 'lim_sigmaN_SI_eq_XLZD', 'lim_sigmaN_SD_n_eq',
-                                 'lim_sigmaN_SD_p_eq', 'lim_sigmaN_SD_p']))
-        for key in ('sigmaN_SI_eq', 'sigmaN_SD_n_eq', 'sigmaN_SD_p_eq', 'sigmaN_SD_p'):
-            self.assertIn(key, plotted)
-        for key in ('sigmaN_SI_p', 'sigmaN_SD_n', 'lim_sigmaN_SI_p', 'lim_sigmaN_SD_p_LZ'):
-            self.assertNotIn(key, plotted)
-        path = self.root/'direct_eq.txt'
-        scan_file(path, cols)
-        curves, meta = COUPLING.generate(path, coupling=.2)
-        np.testing.assert_allclose(curves['SI_eq'], .2*(cols['lim_sigmaN_SI_eq']/cols['sigmaN_SI_eq'])**.25)
-        np.testing.assert_allclose(curves['SD_p'], .2*(cols['lim_sigmaN_SD_p']/cols['sigmaN_SD_p'])**.25)
-        np.testing.assert_allclose(curves['SigmaN_fog_SI'], .2*(cols['SigmaN_fog_SI']/cols['sigmaN_SI_eq'])**.25)
-        self.assertNotIn('SI_p', curves)
-        self.assertNotIn('SD_p_LZ', curves)
-
     def test_direct_nucleon_uses_the_ratios(self):
         """scans with R_DD_*: the ratios against R = 1 and the model cross sections; coupling at the limit
         g_ref R^(-1/4), XLZD and the neutrino fog outside the envelope"""
@@ -152,14 +114,34 @@ class ScanPlotsTests(unittest.TestCase):
         n = lambda *v: np.array(v, float)
         cols.update(sigmaN_SI_p=n(1e-46, 2e-46, 3e-46), sigmaN_SI_n=n(1e-46, 2e-46, 3e-46),
                     sigmaN_SD_p=n(0., 0., 0.), sigmaN_SD_n=n(0., 0., 0.),
-                    R_DD_LZ=n(16., 1., .5), DD_LZ_curve_code=n(1, 1, 1), R_DD_PICO=n(-1., 1e-3, 1e-3),
-                    R_DD_XLZD=n(1e3, 80., 20.), DD_XLZD_curve_code=n(1, 1, 1), DD_LZ_SI_fraction=n(1., 1., 1.),
-                    R_fog_Xe=n(1e3, 1e2, 10.))
+                    R_DD_LZ=n(16., 1., .5), DD_LZ_limit_code=n(1, 1, 1), R_DD_PICO=n(-1., 1e-3, 1e-3),
+                    R_DD_XLZD=n(1e3, 80., 20.), DD_XLZD_limit_code=n(1, 1, 1), DD_LZ_SI_fraction=n(1., 1., 1.),
+                    R_fog_Xe=n(1e3, 1e2, 10.), lim_sigmaN_SI_p_LZ=n(1e-47, 1e-47, 1e-47))
         manifest = SUMMARY.generate(cols, self.root, 'ratios')
         self.assertEqual(manifest['plots']['dd_ratios']['columns'],
                          ['R_DD_LZ', 'R_DD_PICO', 'R_DD_XLZD', 'R_fog_Xe', 'dd_exclusion_threshold'])
         self.assertIn('sigmaN_SI_p', manifest['plots']['dd_cross_sections']['columns'])
-        self.assertNotIn('dd_comparison', manifest['plots'])
+        # the model cross sections against the limits rescaled to the model, sigma_X / R
+        comparison = manifest['plots']['dd_comparison']['columns']
+        for key in ('sigmaN_SI_p', 'lim_sigmaN_SI_p_resc_LZ', 'lim_sigmaN_SI_p_resc_PICO', 'lim_sigmaN_SI_p_resc_XLZD',
+                    'lim_sigmaN_SI_p_resc_fog', 'sigmaN_SI_n'):
+            self.assertIn(key, comparison)
+        self.assertNotIn('sigmaN_SD_p', comparison)
+        self.assertNotIn('dd_limits', manifest['plots'])
+        rescaled = SUMMARY.dd_rescaled_columns(dict(cols))
+        styles = dict((key, props) for key, _, props in rescaled)
+        self.assertEqual(styles['lim_sigmaN_SI_p_resc_LZ']['ls'], '--')
+        self.assertEqual(styles['lim_sigmaN_SI_p_resc_XLZD']['ls'], ':')
+        self.assertEqual(styles['lim_sigmaN_SI_p_resc_fog']['ls'], ':')
+        work = dict(cols)
+        SUMMARY.dd_rescaled_columns(work)
+        np.testing.assert_allclose(work['lim_sigmaN_SI_p_resc_LZ'], cols['sigmaN_SI_p'] / cols['R_DD_LZ'])
+        self.assertTrue(np.isnan(work['lim_sigmaN_SI_p_resc_PICO'][0]))
+        np.testing.assert_allclose(work['lim_sigmaN_SI_p_resc_PICO'][1:], cols['sigmaN_SI_p'][1:] / 1e-3)
+        self.assertTrue(np.isnan(work['lim_sigmaN_SD_p_resc_LZ']).all())
+        for name in ('DD_EQ', 'DD_EQ_COLORS', 'dd_channels', 'fog_predictions'):
+            self.assertFalse(hasattr(SUMMARY, name), name)
+            self.assertFalse(hasattr(COUPLING, name), name)
         path = self.root/'ratios.txt'
         scan_file(path, cols)
         curves, meta = COUPLING.generate(path, coupling=.2)
@@ -167,6 +149,26 @@ class ScanPlotsTests(unittest.TestCase):
         self.assertTrue(np.isnan(curves['PICO'][0]))
         self.assertEqual(sorted(k for k in meta['envelope_inputs']), ['LZ', 'PICO'])
         self.assertIn('R_fog_Xe', curves)
+
+    def test_old_nucleon_columns_are_ignored(self):
+        """scans written before the ratios R_DD_* (sigma_p / sigma_n limits, equivalent cross sections): no DM-nucleon
+        entries are drawn and the plotters do not fail"""
+        cols = self.base()
+        n = lambda *v: np.array(v, float)
+        cols.update(sigmaN_SI_p=n(1e-46, 2e-46, 3e-46), lim_sigmaN_SI_p=n(1e-47, 1e-47, 1e-47),
+                    sigmaN_SI_eq=n(5e-47, 6e-47, 7e-47), lim_sigmaN_SI_eq=n(1e-47, 1e-47, 1e-47),
+                    SigmaN_fog_SI=n(1e-49, 2e-49, 3e-49), sigma_e=n(1e-38, 2e-38, 3e-38),
+                    lim_sigma_e_XENONnT=n(-1., 3e-39, 5e-39))
+        manifest = SUMMARY.generate(cols, self.root, 'old')
+        for kind in ('dd_ratios', 'dd_comparison', 'dd_limits'):
+            self.assertNotIn(kind, manifest['plots'])
+        self.assertIn('electron_recoil', manifest['plots'])
+        path = self.root/'old.txt'
+        scan_file(path, cols)
+        curves, meta = COUPLING.generate(path, coupling=.2)
+        for key in ('SI_p', 'SI_eq', 'SigmaN_fog_SI'):
+            self.assertNotIn(key, curves)
+        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
 
     def test_relic_only_and_indirect_only(self):
         for kind in ('relic','indirect'):
@@ -215,7 +217,7 @@ class ScanPlotsTests(unittest.TestCase):
                        'xsi':np.ones(3), 'Omegah2':np.array([.12,.1,.08]),
                        'sigmav(xf)':np.array([3e-26,3e-26,3e-26]),
                        'sigmaN_SI_p':np.array([1e-46,1e-45,1e-44]),
-                       'lim_sigmaN_SI_p':np.array([1e-47,1e-46,1e-45]),
+                       'R_DD_LZ':np.array([10.,10.,10.]),
                        'tot_SM_xsec':np.array([1e-26,2e-26,3e-26]),
                        'Fermi_sigmav':np.array([2e-26,4e-26,6e-26])})
         manifest=SUMMARY.generate(cols,self.root,'combined',mass_column='DMINPUTS#1')
@@ -224,7 +226,7 @@ class ScanPlotsTests(unittest.TestCase):
         path=self.root/'scan.v1.txt'
         scan_file(path,cols)
         curves,meta=COUPLING.generate(path,coupling_column='DMINPUTS#1')
-        np.testing.assert_allclose(curves['SI_p'],cols['DMINPUTS#1']*.1**.25)
+        np.testing.assert_allclose(curves['LZ'],cols['DMINPUTS#1']*.1**.25)
         self.assertEqual(meta['relic_target_method'],'freezeout_rate')
         self.assertTrue((self.root/'scan.v1_coupling_mass.pdf').exists())
         self.assertEqual(meta['coupling_column'],'DMINPUTS#1')
