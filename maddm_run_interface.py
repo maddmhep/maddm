@@ -179,12 +179,18 @@ SCAN_COLUMN_NOTES = (
                     'sigmaN_<X> (SI for SI_p and SI_n) at rhoDM (-1 none); the limit on sigmaN_<X> rescaled to the '
                     'model is sigmaN_<X> / R_DD_<experiment>'),
     ('SigmaN_fog_', 'SigmaN_fog_<X>: xenon neutrino fog [cm^2] of the reference model X at rhoDM (-1 unavailable)'),
-    ('R_fog_e_', 'R_fog_e_<target>: sigma_e / DM-electron neutrino fog of the target (Xe, Si, Ar; heavy mediator, '
-                 'arXiv:2312.04303; below the fog if < 1; a reference, not a limit; -1 unavailable)'),
-    ('lim_sigma_e_', 'lim_sigma_e_<experiment>: 90% CL upper limit on sigma_e (-1 outside the mass range); '
-                     '_rescaled: rescaled to the RAPIDD atomic responses (DAMIC-M: silicon, QCDark2) and to the halo '
-                     'of the card (-2: no signal in the window of the experiment for this halo); XENON10, '
-                     'XENON1T: from the recoil spectrum of the model and the S2-only data'))
+    ('R_DD_e_', 'R_DD_e_<experiment>: expected signal of the model / signal of the reference model of the '
+                'collaboration at the published limit, N_model/N_ref(sigma_lim) (XENONnT, DAMICM, DS50; excluded if '
+                '> 1; -1 no limit or no model rate, 0 no signal); XENON10: max over the S2 bins of s/mu_up, XENON1T: '
+                's/s_up (90% CL upper limits of the S2-only data)'),
+    ('Sigma_e_fog_', 'Sigma_e_fog_<target>: DM-electron neutrino fog [cm^2] of the target (Xe, Si, Ar; heavy mediator, '
+                     'arXiv:2312.04303) at rhoDM (-1 unavailable)'),
+    ('R_fog_e_', 'R_fog_e_<target>: signal of the model / signal at the DM-electron neutrino fog of the target, '
+                 'N_model/N_ref(sigma_fog) (below the fog if < 1; a reference, not a limit; -1 unavailable)'),
+    ('lim_sigma_e_', 'lim_sigma_e_<experiment>: published 90% CL upper limit on sigma_e (-1 outside the mass range); '
+                     '_rescaled: rescaled to the model, sigma_e / R_DD_e_<experiment> (-1 no limit, -2 no signal of '
+                     'the model in the window of the experiment); XENON10, XENON1T: equivalent upper limits from the '
+                     'recoil spectrum of the model and the S2-only data'))
 
 
 def dd_signal_ratio(counts, limit, sigma):
@@ -4480,7 +4486,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 summary.write( '# [' + str(ind) + ']' + ' : ' + k + '\n' )
             # meaning of the direct-detection columns present in the scan
             for prefix, note in SCAN_COLUMN_NOTES:
-                if any(k.startswith(prefix) and (prefix != 'DD_' or k.endswith('_limit_code')) for k in nice_keys):
+                if any(k.startswith(prefix) and (prefix != 'DD_' or k.endswith('_limit_code'))
+                       and not (prefix == 'R_DD_' and k.startswith('R_DD_e_')) for k in nice_keys):
                     summary.write('# ' + note + '\n')
 
             summary.write('\n\n\n')
@@ -7363,8 +7370,6 @@ class Multinest(object):
         self.counter = 0
         #self.Fermi   = Fermi_bounds()
 
-    # DM-nucleon observables of the multinest card: (equivalent cross section of the gaussian likelihood, legacy name
-    # of the half-gauss width)
     # observable -> (reference model X of R_DD_meas_<X>, legacy name of the half_gauss width)
     DIRECT_NUCLEON_LIKELIHOODS = {'directSI': ('SI', 'spinSI'),
                                   'directSD_p': ('SD_p', 'spinSD_p'),
@@ -7428,9 +7433,9 @@ class Multinest(object):
         logger.error('You are not using a valid likelihood function for %s. Omitting the contribution!' % obs)
         return 0.
         
-    # DM-electron limits of the half_gauss likelihood (directE), in the RAPIDD conventions like the DM-nucleon ratios:
-    # XENONnT, DAMIC-M and DarkSide-50 rescaled to the RAPIDD responses and to the halo of the card, XENON10 and
-    # XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at this mass, -2 = no sensitivity
+    # DM-electron limits of the half_gauss likelihood (directE): XENONnT, DAMIC-M and DarkSide-50 rescaled to the model
+    # (sigma_e / R_DD_e), XENON10 and XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at this
+    # mass, -2 = no sensitivity
     DIRECT_ELECTRON_LIMITS = ('lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DAMICM_rescaled',
                               'lim_sigma_e_DS50_rescaled', 'lim_sigma_e_XENON10', 'lim_sigma_e_XENON1T')
 
@@ -7443,7 +7448,7 @@ class Multinest(object):
         if not getattr(self, '_direct_electron_info', False):
             self._direct_electron_info = True
             logger.info('DM-electron likelihood: half-gauss term from R_e = sigma_e / the strongest of the XENONnT, '
-                        'DAMIC-M and DarkSide-50 (rescaled to RAPIDD and to the halo of the card), XENON10 and XENON1T '
+                        'DAMIC-M and DarkSide-50 (rescaled to the model, sigma_e / R_DD_e), XENON10 and XENON1T '
                         'limits, width %s.' % width)
         sigma = results.get('sigma_e', -1)
         limits = [results.get(key, -1) for key in self.DIRECT_ELECTRON_LIMITS]

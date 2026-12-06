@@ -397,6 +397,19 @@ class ReferenceTests(unittest.TestCase):
             path = str(Path(tmp)/'scan.txt')
             s['write_scan_output'](h, path, ['run', 'Omegah^2'], header=True)
             self.assertNotIn('R_DD_', Path(path).read_text())
+        # DM-electron columns: their own notes (N_model/N_ref), not the DM-nucleon R_DD_ note nor the old conventions
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp)/'scan.txt')
+            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT_rescaled', 'R_DD_e_XENONnT',
+                                             'R_DD_e_XENON10', 'Sigma_e_fog_Xe', 'R_fog_e_Xe'], header=True)
+            text = Path(path).read_text()
+        self.assertNotIn('# R_DD_<experiment>:', text)
+        for name in ('# R_DD_e_<experiment>:', '# R_fog_e_<target>:', '# Sigma_e_fog_<target>:', 's/mu_up'):
+            self.assertIn(name, text)
+        self.assertIn('N_model/N_ref(sigma_fog)', text)
+        notes = ' '.join(n for _, n in s['SCAN_COLUMN_NOTES'])
+        for old in ('RAPIDD atomic responses', 'sigma_e / DM-electron neutrino fog'):
+            self.assertNotIn(old, notes)
 
     def test_direct_detection_table_one_verdict_per_experiment(self):
         """one verdict per experiment (XLZD only with xlzd_limits, as a projection) and always the four model

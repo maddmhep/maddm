@@ -8,8 +8,8 @@ With multiple mass columns, the last one is selected by default and reported.
 Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
 Electron cross sections use --dd-electron-power (defaults to --dd-nucleon-power).
-The envelope uses the XENONnT, DAMIC-M and DarkSide-50 limits rescaled to the RAPIDD atomic responses and to the halo of
-the card (the published ones where no rescaled limit exists, e.g. DAMIC-M below 2 MeV); the published ones are shown as
+The envelope uses the XENONnT, DAMIC-M and DarkSide-50 limits rescaled to the model, sigma_e / R_DD_e with
+R_DD_e = N_model/N_ref(sigma_lim) (the published ones where no rescaled limit exists, -1); the published ones are shown as
 alternatives.
 Use --electron-limit-column lim_sigma_e_XENONnT to put the published ones in the envelope.
 Use --mass-column 'mass#9000005' (or --x-column) to choose the axis.
@@ -352,13 +352,13 @@ def rename_legacy_columns(cols):
 
 def electron_label(key):
     return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
-            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; RAPIDD atomic responses',
+            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; rescaled to the model',
             'lim_sigma_e_XENON10': 'XENON10; S2-only',
             'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
-            'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; RAPIDD (QCDark2)',
+            'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; rescaled to the model',
             'lim_sigma_e_DS50': 'DarkSide-50; Ar',
-            'lim_sigma_e_DS50_rescaled': 'DarkSide-50; RAPIDD'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
+            'lim_sigma_e_DS50_rescaled': 'DarkSide-50; rescaled to the model'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
 
 
 def rescale(reference, prediction, target, power):
@@ -609,7 +609,7 @@ def main():
     p.add_argument('--dd-electron-power', type=float,
                    help='DM-electron cross-section scaling exponent (default: --dd-nucleon-power)')
     p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: lim_sigma_e_XENONnT_rescaled, '
-                   'the limits rescaled to the RAPIDD atomic responses; lim_sigma_e_XENONnT for the published ones)')
+                   'the limits rescaled to the model, sigma_e/R_DD_e; lim_sigma_e_XENONnT for the published ones)')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--coupling','--g-ref',type=float,help='Benchmark coupling used to produce the scan')
     group.add_argument('--coupling-column',help='Use a per-mass benchmark coupling column instead')

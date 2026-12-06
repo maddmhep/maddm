@@ -243,13 +243,13 @@ def dd_rescaled_columns(cols):
 
 def electron_label(key):
     return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
-            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; RAPIDD atomic responses',
+            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; rescaled to the model',
             'lim_sigma_e_XENON10': 'XENON10; S2-only',
             'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
-            'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; RAPIDD (QCDark2)',
+            'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; rescaled to the model',
             'lim_sigma_e_DS50': 'DarkSide-50; Ar',
-            'lim_sigma_e_DS50_rescaled': 'DarkSide-50; RAPIDD'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
+            'lim_sigma_e_DS50_rescaled': 'DarkSide-50; rescaled to the model'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
 
 
 def plot_style(show=False):

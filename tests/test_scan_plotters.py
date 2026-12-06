@@ -104,8 +104,9 @@ class ScanPlotsTests(unittest.TestCase):
         # the old column name of the option still works
         _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e')
         self.assertIn('electron_XENONnT', meta['envelope_inputs'])
-        self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
-        self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; RAPIDD (QCDark2)')
+        self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; rescaled to the model')
+        self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; rescaled to the model')
+        self.assertEqual(SUMMARY.electron_label('lim_sigma_e_XENONnT_rescaled'), 'XENONnT; rescaled to the model')
 
     def test_direct_nucleon_uses_the_ratios(self):
         """scans with R_DD_*: the ratios against R = 1 and the model cross sections; coupling at the limit
