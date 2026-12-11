@@ -101,16 +101,17 @@ __mnestlog0__ = -1.0E90
 # targets of the RAPIDD recoil spectra (maddm_card direct_nucleon_targets, direct_electron_targets)
 DD_NUCLEON_TARGETS = ('xe', 'ge', 'ar', 'f')
 DD_ELECTRON_TARGETS = ('xe', 'ar', 'si')
-# targets of the DM-electron references (rapidd.references: XENONnT, DAMIC-M, DarkSide-50 and the fogs), always computed
+# targets of the DM-electron references (rapidd.references: XENONnT (2026), DAMIC-M, DarkSide-50 and the fogs), always
+# computed
 DD_ELECTRON_REFERENCE_TARGETS = ('xe', 'si', 'ar')
 
-# DM-electron scattering: sigma_e is compared with the published XENONnT, DAMIC-M and DarkSide-50 upper limits
-# (heavy mediator, F_DM = 1; ExpConstraints.DMe_max; DAMIC-M and DarkSide-50 below 40 MeV, where XENONnT has no
-# limit) and, for each of them, with the limit rescaled to the model, lim_sigma_e_<E>_rescaled = sigma_e / R_DD_e_<E>,
+# DM-electron scattering: sigma_e is compared with the published XENONnT (2026, S2-only), DAMIC-M and DarkSide-50
+# upper limits (heavy mediator, F_DM = 1; ExpConstraints.DMe_max; DAMIC-M and DarkSide-50 below 40 MeV, where XENONnT
+# has no limit) and, for each of them, with the limit rescaled to the model, lim_sigma_e_<E>_rescaled = sigma_e / R_DD_e_<E>,
 #     R_DD_e_<E> = N_model,E / N_ref,E(sigma_lim,E),
 # N_model: the rates of the model (all its DM-electron couplings, RAPIDD responses Catena2019 / QCDark2, halo of the
 # card) in the signal window of E; N_ref/sigma: the reference-count tables of RAPIDD (rapidd.references
-# XENONnT_S2only, DAMICM2025, DarkSide50), built with the inputs of the collaboration (responses Essig2017 / QCDark1 /
+# XENONnT_2026_e, DAMICM2025, DarkSide50), built with the inputs of the collaboration (responses Essig2017 / QCDark1 /
 # Catena2019, SHM of arXiv:2105.00599, efficiency or window; the XENONnT ER signal efficiency is set to 1, not yet
 # reported). The neutrino fogs of arXiv:2312.04303 give R_fog_e_<T> = N_model,T / N_ref,T(sigma_fog,T) (coarse
 # references Fog_e_Carew2023_<T>). sigma_e is also compared with the XENON10 S2-only data
@@ -140,6 +141,10 @@ __dme_xenon1t_cl__ = 0.9  # confidence level of the XENON1T test (excluded if p-
 #  - PICO-60 (19F, step efficiency at the 3.29 keV threshold, an approximation): SD_p limit. Reference model: the
 #    one-body Sigma' + Sigma'' responses of Fitzpatrick et al. (arXiv:1203.3542), the PICO-60 signal model, 1.31 times
 #    the HMS rate on 19F, with the PICO-60 halo (v0 = 220, vesc = 544, vEarth = 232 km/s).
+#  - XENONnT (2025) (arXiv:2409.17868) and XENONnT (2026) (S2-only, arXiv:2601.11296): xenon, the NR efficiencies of
+#    the data releases in [0.5, 5] keV, SI (Helm) and SD_n limits (no SD_p limit: an SD_p-dominated model uses SD_n),
+#    reference models Klos et al. 2013 (2025) and HMS central (2026) for SD_n, SHM of arXiv:2105.00599. The limits
+#    are published for 3 - 12 GeV (2025) and 3 - 8 GeV (2026): no extrapolation in mass, no limit outside.
 #  - XLZD projection (xlzd_limits = 200ty or 1000ty): the LZ 2024 inputs (the XLZD efficiency is not published); a
 #    projected sensitivity, never in the MultiNest likelihood.
 #  - xenon neutrino fog (arXiv:2109.03116): R_fog_Xe = N_model^fog / N_ref,X^fog(sigma_fog,X), X the reference model
@@ -151,36 +156,43 @@ __dme_xenon1t_cl__ = 0.9  # confidence level of the XENON1T test (excluded if p-
 # The limits and the fog are rescaled by 0.3/rhoDM and N_model is computed at rho = 0.3 GeV/cm^3, so rhoDM cancels.
 # The thermal fraction xsi acts on the model side only (Thermal verdict xsi R_E, Thermal column xsi sigma_X).
 # Scan output (and MultiNest default observables): sigmaN_<X>, R_DD_<E> with the code of the limit of R
-# (DD_<LZ|XLZD>_limit_code, PICO-60 always SD_p), DD_LZ_SI_fraction (fraction of the LZ signal of the model from its
-# SI couplings), R_fog_Xe, the published limits lim_sigmaN_<X>_<E> and the fog SigmaN_fog_<SI|SD_p|SD_n>; the
-# rescaled limits are sigma_X / R_E.
+# (DD_<E>_limit_code, PICO-60 always SD_p), DD_LZ_SI_fraction (fraction of the LZ signal of the model from its
+# SI couplings), R_fog_Xe, the published limits lim_sigmaN_<X>_<E> (those of E) and the fog SigmaN_fog_<SI|SD_p|SD_n>;
+# the rescaled limits are sigma_X / R_E.
 DD_MODEL_KEYS = ('SI_p', 'SI_n', 'SD_p', 'SD_n')
 # published limit of each cross section of the model (the SI limits are on the isoscalar cross section)
 DD_MODEL_LIMIT = {'SI_p': 'SI', 'SI_n': 'SI', 'SD_p': 'SD_p', 'SD_n': 'SD_n'}
 # experiment key -> (name, target); XLZD uses the LZ inputs with its own limits
 DD_EXPERIMENTS = collections.OrderedDict((('LZ', ('LZ 2024', 'Xe')), ('PICO', ('PICO-60', 'F')),
+                                          ('XENONnT_2025', ('XENONnT (2025)', 'Xe')),
+                                          ('XENONnT_2026', ('XENONnT (2026)', 'Xe')),
                                           ('XLZD', ('XLZD', 'Xe'))))
 # RAPIDD reference (rapidd.references) of each experiment and of the xenon fog ('fog')
-DD_REFERENCES = collections.OrderedDict((('LZ', 'LZ2024'), ('PICO', 'PICO60'), ('fog', 'Fog_Xe_OHare2021')))
-# numeric code of the limit of R in the scan output (DD_<LZ|XLZD>_limit_code): -1 none
+DD_REFERENCES = collections.OrderedDict((('LZ', 'LZ2024'), ('PICO', 'PICO60'), ('XENONnT_2025', 'XENONnT_2025'),
+                                         ('XENONnT_2026', 'XENONnT_2026'), ('fog', 'Fog_Xe_OHare2021')))
+# experiments shown on screen only when the DM mass is inside the range of their limits (always in MadDM_results.txt)
+DD_SCREEN_IN_RANGE_ONLY = ('XENONnT_2025', 'XENONnT_2026')
+# numeric code of the limit of R in the scan output (DD_<E>_limit_code): -1 none
 DD_LIMIT_CODES = {'SI': 1, 'SD_n': 2, 'SD_p': 3}
 # explanations of the scan columns, written below the numbered header of the scan file
 SCAN_COLUMN_NOTES = (
     ('R_DD_', 'R_DD_<experiment>: expected signal of the model / signal of the reference model of the published '
               'limit at its 90% CL value, N_model/N_ref(sigma_lim) (excluded if > 1; -1 no limit, 0 no signal); '
               'R_DD_PICO always uses the PICO-60 SD_p limit, whose reference model is the one-body NREFT rate of '
-              'Fitzpatrick et al. used by PICO-60'),
+              'Fitzpatrick et al. used by PICO-60; R_DD_XENONnT_2025, R_DD_XENONnT_2026 use the SI or SD_n limit '
+              '(no SD_p limit published), defined only at 3 - 12 GeV and 3 - 8 GeV (no extrapolation), with the '
+              'integrated NR efficiency in [0.5, 5] keV instead of the binned likelihood of the analyses'),
     ('DD_', 'DD_<experiment>_limit_code: published limit used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p, -1 none'),
     ('DD_LZ_SI_fraction', 'DD_LZ_SI_fraction: fraction of the expected LZ signal of the model from its SI couplings, '
                           'N_SI / (N_SI + N_SD) (-1 no signal)'),
     ('R_fog_Xe', 'R_fog_Xe: signal of the model / signal at the xenon neutrino fog of the reference model of '
                  'R_DD_LZ, N_model/N_ref(sigma_fog) (below the fog if < 1; a reference, not a limit; -1 unavailable)'),
     ('lim_sigmaN_', 'lim_sigmaN_<X>_<experiment>: published 90% CL limit [cm^2] on the reference cross section of '
-                    'sigmaN_<X> (SI for SI_p and SI_n) at rhoDM (-1 none); the limit on sigmaN_<X> rescaled to the '
-                    'model is sigmaN_<X> / R_DD_<experiment>'),
+                    'sigmaN_<X> (SI for SI_p and SI_n) at rhoDM (-1 none; only the limits published by the experiment); the '
+                    'limit on sigmaN_<X> rescaled to the model is sigmaN_<X> / R_DD_<experiment>'),
     ('SigmaN_fog_', 'SigmaN_fog_<X>: xenon neutrino fog [cm^2] of the reference model X at rhoDM (-1 unavailable)'),
     ('R_DD_e_', 'R_DD_e_<experiment>: expected signal of the model / signal of the reference model of the '
-                'collaboration at the published limit, N_model/N_ref(sigma_lim) (XENONnT, DAMICM, DS50; excluded if '
+                'collaboration at the published limit, N_model/N_ref(sigma_lim) (XENONnT_2026, DAMICM, DS50; excluded if '
                 '> 1; -1 no limit or no model rate, 0 no signal); XENON10: max over the S2 bins of s/mu_up, XENON1T: '
                 's/s_up (90% CL upper limits of the S2-only data)'),
     ('Sigma_e_fog_', 'Sigma_e_fog_<target>: DM-electron neutrino fog [cm^2] of the target (Xe, Si, Ar; heavy mediator, '
@@ -279,8 +291,8 @@ def dd_rescaled_results(inputs, published, sigmas):
 
 
 # DM-electron experiments with a published limit: suffix of lim_sigma_e_<suffix> -> (experiment of DMe_max, RAPIDD
-# reference, target of the model rate)
-DME_EXPERIMENTS = collections.OrderedDict((('XENONnT', ('XENONnT', 'XENONnT_S2only', 'Xe')),
+# reference, target of the model rate); the experiment name is also the name of the rows of the reports
+DME_EXPERIMENTS = collections.OrderedDict((('XENONnT_2026', ('XENONnT_2026', 'XENONnT_2026_e', 'Xe')),
                                            ('DAMICM', ('DAMIC-M', 'DAMICM2025', 'Si')),
                                            ('DS50', ('DarkSide-50', 'DarkSide50', 'Ar'))))
 # footnote (*) of the DM-electron limits rescaled to the model in the reports
@@ -345,7 +357,7 @@ class DDMediatorCheck:
     SU_DEGENERACY_ELECTRON_GEV = 1.e-3   # atomic scale: |M - m_chi - m_e| below it
     C_KMS = 299792.458
     AMU_GEV = 0.93149410372
-    # nuclear targets (mean atomic mass, u): the direct_nucleon_targets and xenon (LZ limits)
+    # nuclear targets (mean atomic mass, u): the direct_nucleon_targets and xenon (LZ and XENONnT limits)
     TARGET_MASS_AU = {'xe': 131.293, 'ge': 72.630, 'ar': 39.948, 'f': 18.998403}
     FERMION_MASS_GEV = {1: 4.67e-3, 2: 2.16e-3, 3: 0.0934, 4: 1.27, 5: 4.18, 6: 172.7, 11: 0.51099895e-3}
     MASSLESS = (21, 22)              # gauge bosons without a mass entry in the param_card
@@ -439,14 +451,18 @@ class ExpConstraints:
     XLZD_EXPOSURES = ('200ty', '1000ty')
     # DM-nucleon limits are extrapolated linearly in the DM mass above their tables up to this mass [GeV] (_dd_limit)
     DD_EXTRAPOLATION_MAX = 1.e15
-    # published DM-electron limits besides XENONnT (heavy mediator): (suffix of lim_sigma_e_<suffix>, key of the
+    # limit keys without extrapolation: -1 outside their tables (XENONnT (2025) and (2026), low-threshold analyses
+    # with no limit above 12 and 8 GeV)
+    DD_NO_EXTRAPOLATION = ('si_xenonnt_2025', 'sd_neutron_xenonnt_2025', 'si_xenonnt_2026', 'sd_neutron_xenonnt_2026')
+    # published DM-electron limits besides XENONnT (2026) (heavy mediator): (suffix of lim_sigma_e_<suffix>, key of the
     # limit file, experiment). They are the strongest limits below the XENONnT threshold (40 MeV): DAMIC-M up to
     # ~26 MeV, DarkSide-50 from ~26 to 40 MeV.
     DME_LIMITS = (('DAMICM', 'electron_damicm', 'DAMIC-M'),
                   ('DS50', 'electron_ds50', 'DarkSide-50'))
     # (published, rescaled to the model) suffixes of lim_sigma_e_<suffix> of the same limit: the rescaled ones are
     # sigma_e / R_DD_e_<E> (MADDMRunCmd, dme_rescaled_results)
-    DME_RESCALED_PAIRS = (('XENONnT', 'XENONnT_rescaled'), ('DAMICM', 'DAMICM_rescaled'), ('DS50', 'DS50_rescaled'))
+    DME_RESCALED_PAIRS = (('XENONnT_2026', 'XENONnT_2026_rescaled'), ('DAMICM', 'DAMICM_rescaled'),
+                          ('DS50', 'DS50_rescaled'))
 
     def __init__(self):
 
@@ -463,8 +479,14 @@ class ExpConstraints:
             'sd_neutron': pjoin(rapidd_exp_dir, 'lz2024', 'LZ2024_SDn.dat'),
             # LZ 2024 SD-p (HEPData ins2841863): stronger than PICO-60 for 17 GeV < mDM < 1 TeV
             'sd_proton_lz': pjoin(rapidd_exp_dir, 'lz2024', 'LZ2024_SDp.dat'),
-            # XENONnT S2-only (arXiv:2601.11296), heavy mediator
-            'electron'  : pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_DMe_SI.dat'),
+            # XENONnT (2025) (arXiv:2409.17868, 3 - 12 GeV) and XENONnT (2026) S2-only (arXiv:2601.11296, 3 - 8 GeV):
+            # SI and SD-n, power-constrained limits of the papers (lib/experiments/XENONnT/README.md)
+            'si_xenonnt_2025': pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_2025_SI.dat'),
+            'sd_neutron_xenonnt_2025': pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_2025_SDn.dat'),
+            'si_xenonnt_2026': pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_2026_SI.dat'),
+            'sd_neutron_xenonnt_2026': pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_2026_SDn.dat'),
+            # XENONnT (2026) S2-only (arXiv:2601.11296), DM-electron, heavy mediator
+            'electron'  : pjoin(rapidd_exp_dir, 'XENONnT', 'XENONnT_2026_DMe_SI.dat'),
             # DAMIC-M 2025 (arXiv:2503.14617, silicon, QCDark, official release), 0.75 MeV - 1 GeV
             'electron_damicm': pjoin(rapidd_exp_dir, 'DAMIC-M', 'DAMIC-M_2025_DMe_heavy_QCDark.dat'),
             # DarkSide-50 2023 (arXiv:2207.11968, argon, digitized), 14 MeV - 1 GeV
@@ -478,8 +500,8 @@ class ExpConstraints:
 
         # local DM density [GeV/cm^3] assumed by each limit: the limits on the cross sections scale as 1/rho,
         # so they are rescaled by rho_limit/rhoDM (rhoDM of the maddm_card, set_rhoDM). All of them use
-        # 0.3 GeV/cm^3: PICO-60 (arXiv:1902.04031, stated), XENONnT S2-only (arXiv:2601.11296: wimprates with
-        # the conventions of arXiv:2105.00599), LZ 2024 (arXiv:2410.17036: standard halo model with the
+        # 0.3 GeV/cm^3: PICO-60 (arXiv:1902.04031, stated), XENONnT (2025) and (2026) (arXiv:2409.17868,
+        # 2601.11296: wimprates with the conventions of arXiv:2105.00599), LZ 2024 (arXiv:2410.17036: standard halo model with the
         # conventions of arXiv:2105.00599, which LZ follows; the value is not repeated in the paper), DAMIC-M
         # (arXiv:2503.14617: arXiv:2105.00599) and DarkSide-50 (arXiv:2207.11968, stated).
         # The XLZD projections are taken at 0.3 GeV/cm^3 as well (standard halo model, not restated in the papers).
@@ -585,8 +607,11 @@ class ExpConstraints:
             logger.info('Spin Dependent cross section (p): %s' % self._dd_limit_file['sd_proton'])
             logger.info('Spin Dependent cross section (n): %s' % self._dd_limit_file['sd_neutron'])
             logger.info('Spin Dependent cross section (p, LZ): %s' % self._dd_limit_file['sd_proton_lz'])
+            for year in ('2025', '2026'):
+                logger.info('XENONnT (%s) SI and SD (n): %s, %s' % (year, self._dd_limit_file['si_xenonnt_' + year],
+                                                                   os.path.basename(self._dd_limit_file['sd_neutron_xenonnt_' + year])))
             logger.info('XLZD projections (xlzd_limits): %s' % pjoin(os.path.dirname(self._dd_limit_file['si_xlzd_200ty']), 'XLZD_*.dat'))
-            logger.info('DM-electron cross section: %s' % self._dd_limit_file['electron'])
+            logger.info('DM-electron cross section (XENONnT (2026)): %s' % self._dd_limit_file['electron'])
             for _, key, experiment in self.DME_LIMITS:
                 logger.info('DM-electron cross section (%s): %s' % (experiment, self._dd_limit_file[key]))
         else:
@@ -645,7 +670,9 @@ class ExpConstraints:
         sigma(m_max) * mdm / m_max up to DD_EXTRAPOLATION_MAX: for mdm >> m_nucleus the recoil spectrum no longer depends
         on mdm and the limit scales as the inverse DM number density rho/mdm (the tabulated limits already have
         slope ~1 at their highest masses). Above DD_EXTRAPOLATION_MAX (multiple scattering in the detector and
-        breakdown of the A^4 coherent scaling for the cross sections reached there) -1 is returned. '''
+        breakdown of the A^4 coherent scaling for the cross sections reached there) -1 is returned. The limits of
+        DD_NO_EXTRAPOLATION are -1 above their tables (a debug message: these low-mass analyses have no limit
+        there). '''
         if key not in self._dd_limit_mdm:
             return -1
         masses, sigmas = np.asarray(self._dd_limit_mdm[key]), np.asarray(self._dd_limit_sigma[key])
@@ -656,6 +683,10 @@ class ExpConstraints:
         imax = np.argmax(masses)
         if mdm <= masses[imax]:
             return self._rho_rescale(key, np.interp(mdm, masses, sigmas))
+        if key in self.DD_NO_EXTRAPOLATION:
+            logger.debug('Dark matter mass value %s is above the range of the %s limit (%.4g GeV): no limit'
+                         % (mdm, what, masses[imax]))
+            return -1
         if mdm > self.DD_EXTRAPOLATION_MAX:
             if not quiet:
                 logger.warning('Dark matter mass value %s is above %.0e GeV: no %s limit (multiple scattering regime)'
@@ -670,7 +701,7 @@ class ExpConstraints:
     def dd_limit_table(self, key, m_max):
         ''' (masses [GeV], limits [cm^2] at the local DM density of the run, highest tabulated mass) of the limit key
         for plotting: the table, extended as in _dd_limit up to min(m_max, DD_EXTRAPOLATION_MAX) when m_max is above
-        it. None if the limit is not loaded. '''
+        it (not for DD_NO_EXTRAPOLATION). None if the limit is not loaded. '''
         if key not in self._dd_limit_mdm:
             return None
         masses, sigmas = np.asarray(self._dd_limit_mdm[key], float), np.asarray(self._dd_limit_sigma[key], float)
@@ -678,7 +709,7 @@ class ExpConstraints:
         masses, sigmas = masses[order], sigmas[order]
         m_table = masses[-1]
         m_end = min(float(m_max), self.DD_EXTRAPOLATION_MAX)
-        if m_end > m_table:
+        if m_end > m_table and key not in self.DD_NO_EXTRAPOLATION:
             masses = np.append(masses, m_end)
             sigmas = np.append(sigmas, sigmas[-1] * m_end / m_table)
         sigmas = sigmas * self._dd_limit_rho.get(key, 0.3) / self._rhoDM
@@ -686,20 +717,23 @@ class ExpConstraints:
 
     #Returns a value in cm^2
     def SI_max(self, mdm, experiment=None):
-        ''' SI limit on the DM-nucleon cross section: LZ 2024, or the XLZD projection with experiment = 'XLZD_200ty'
-        or 'XLZD_1000ty' '''
+        ''' SI limit on the DM-nucleon cross section: LZ 2024, XENONnT (2025) or (2026) with experiment =
+        'XENONnT_2025' or 'XENONnT_2026', or the XLZD projection with experiment = 'XLZD_200ty' or 'XLZD_1000ty' '''
         if not HAS_NUMPY:
             logger.warning("missing numpy module for SI limit")
             return -1
 
         if experiment and experiment.startswith('XLZD'):
             return self._dd_limit(self._xlzd_key('si', experiment), mdm, 'XLZD SI')
+        if experiment in ('XENONnT_2025', 'XENONnT_2026'):
+            return self._dd_limit('si_' + experiment.lower(), mdm, 'XENONnT (%s) SI' % experiment[-4:])
         return self._dd_limit('si', mdm, 'SI')
 
     #Returns a value in cm^2
     def SD_max(self, mdm, nucleon, experiment=None):
         ''' SD limit on the DM-proton (nucleon = 'p': PICO-60, or LZ 2024 with experiment = 'LZ2024') or DM-neutron
-        (nucleon = 'n': LZ 2024) cross section; experiment = 'XLZD_200ty' or 'XLZD_1000ty' gives the XLZD projection '''
+        (nucleon = 'n': LZ 2024, or XENONnT (2025) / (2026) with experiment = 'XENONnT_2025' / 'XENONnT_2026', which
+        publish no SD-p limit) cross section; experiment = 'XLZD_200ty' or 'XLZD_1000ty' gives the XLZD projection '''
         if not HAS_NUMPY:
             logger.warning("missing numpy module for SD limit")
             return -1
@@ -710,18 +744,24 @@ class ExpConstraints:
         key = 'sd_proton' if nucleon == 'p' else 'sd_neutron'
         if experiment and experiment.startswith('XLZD'):
             return self._dd_limit(self._xlzd_key(key, experiment), mdm, 'XLZD SD-' + nucleon)
+        if experiment in ('XENONnT_2025', 'XENONnT_2026'):
+            if nucleon == 'p':
+                return -1
+            return self._dd_limit(key + '_' + experiment.lower(), mdm, 'XENONnT (%s) SD-n' % experiment[-4:])
         if nucleon == 'p' and experiment == 'LZ2024':
             key = 'sd_proton_lz'
         return self._dd_limit(key, mdm, 'SD-' + nucleon)
 
     # limit keys of the published DM-nucleon limits of each experiment (XLZD: + _xlzd_<exposure>)
     DD_LIMIT_KEYS = {'LZ': {'SI': 'si', 'SD_n': 'sd_neutron', 'SD_p': 'sd_proton_lz'},
-                           'PICO': {'SD_p': 'sd_proton'},
-                           'XLZD': {'SI': 'si', 'SD_n': 'sd_neutron', 'SD_p': 'sd_proton'}}
+                     'PICO': {'SD_p': 'sd_proton'},
+                     'XENONnT_2025': {'SI': 'si_xenonnt_2025', 'SD_n': 'sd_neutron_xenonnt_2025'},
+                     'XENONnT_2026': {'SI': 'si_xenonnt_2026', 'SD_n': 'sd_neutron_xenonnt_2026'},
+                     'XLZD': {'SI': 'si', 'SD_n': 'sd_neutron', 'SD_p': 'sd_proton'}}
 
     def dd_limits_at(self, mdm, experiment, xlzd='', quiet=False):
         """{limit: published limit [cm^2] at mdm and at the rhoDM of the run (-1 if none)} of the DM-nucleon
-        experiment 'LZ', 'PICO' or 'XLZD' (xlzd = exposure, '200ty' or '1000ty')"""
+        experiment 'LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026' or 'XLZD' (xlzd = exposure, '200ty' or '1000ty')"""
         out = {}
         for limit, key in self.DD_LIMIT_KEYS[experiment].items():
             if experiment == 'XLZD':
@@ -735,16 +775,17 @@ class ExpConstraints:
                 np.min(self._dd_limit_mdm[key]) <= mdm <= np.max(self._dd_limit_mdm[key]))
 
     #Returns a value in cm^2
-    def DMe_max(self, mdm, experiment='XENONnT'):
-        ''' published upper limit on the DM-electron reference cross section sigma_e (heavy mediator) of XENONnT or of
-        one of the experiments of DME_LIMITS (DAMIC-M, DarkSide-50), at the rhoDM of the run; -1 outside the mass
-        range of the limit. The limits rescaled to the model are sigma_e / R_DD_e (MADDMRunCmd). '''
-        if experiment == 'XENONnT':
+    def DMe_max(self, mdm, experiment='XENONnT_2026'):
+        ''' published upper limit on the DM-electron reference cross section sigma_e (heavy mediator) of XENONnT (2026)
+        (experiment = 'XENONnT_2026') or of one of the experiments of DME_LIMITS (DAMIC-M, DarkSide-50), at the rhoDM
+        of the run; -1 outside the mass range of the limit. The limits rescaled to the model are sigma_e / R_DD_e
+        (MADDMRunCmd). '''
+        if experiment == 'XENONnT_2026':
             key = 'electron'
         else:
             keys = dict((name, key) for _, key, name in self.DME_LIMITS)
             if experiment not in keys:
-                raise ValueError('unknown DM-electron experiment %s: use XENONnT or one of %s'
+                raise ValueError('unknown DM-electron experiment %s: use XENONnT_2026 or one of %s'
                                  % (experiment, ', '.join(keys)))
             key = keys[experiment]
 
@@ -757,7 +798,7 @@ class ExpConstraints:
 
         if (mdm < np.min(self._dd_limit_mdm[key]) or mdm > np.max(self._dd_limit_mdm[key])):
             # the other experiments cover only part of the XENONnT range: no warning for them
-            (logger.warning if experiment == 'XENONnT' else logger.debug)(
+            (logger.warning if experiment == 'XENONnT_2026' else logger.debug)(
                 'Dark matter mass value %s is outside the range of the %s DM-electron limit' % (mdm, experiment))
             return -1
         else:
@@ -2347,7 +2388,7 @@ class MADDMRunCmd(cmd.CmdShell):
                     save_rates_per_bin=False, verbose=False)
 
     def dme_counts(self, mdm):
-        """{E: counts} of the DM-electron references (DME_EXPERIMENTS: 'XENONnT', 'DAMICM', 'DS50'; the fogs
+        """{E: counts} of the DM-electron references (DME_EXPERIMENTS: 'XENONnT_2026', 'DAMICM', 'DS50'; the fogs
         'fog_Xe', 'fog_Si', 'fog_Ar'): 'model' = N_model, the rate of the model of the target (self._dme_model_rates,
         computed with the rhoDM and the halo of the card) in the window of the reference at rho = 0.3 GeV/cm^3,
         'ref_per_sigma' = {'e': N_ref/sigma of the RAPIDD table at mdm}, 'limits' = ('e',); None without the rate of
@@ -2668,7 +2709,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 # cross sections in cm^2
                 result['sigmaN_SI_p'], result['sigmaN_SI_n'] = sigmaSI_nucleon_mdm(self.maddm_card, alphaq_values, mdm)
                 result['sigmaN_SD_p'], result['sigmaN_SD_n'] = sigmaSD_nucleon_mdm(self.maddm_card, alphaq_values, mdm)
-                # expected signals of the model in LZ 2024, PICO-60 and the xenon fog (chiral EFT, halo of the card)
+                # expected signals of the model in LZ 2024, PICO-60, XENONnT (2025), XENONnT (2026) and the xenon fog
+                # (chiral EFT, halo of the card)
                 # and N_ref/sigma of the reference tables: the inputs of R_E and R_fog_Xe
                 self._dd_rescaling_context = (dict((k, list(v)) for k, v in alphaq_values.items()), halo_path)
                 inputs = self.dd_counts(mdm)
@@ -4517,7 +4559,8 @@ class MADDMRunCmd(cmd.CmdShell):
     def dd_scan_keys(self):
         """DM-nucleon columns of the scan output and of the MultiNest default observables: R_DD_<E> with the code of
         the limit of R (not for PICO-60, always SD_p), DD_LZ_SI_fraction, R_fog_Xe, the published limits
-        lim_sigmaN_<X>_<E> (PICO-60: SD_p only) and the xenon fog SigmaN_fog_<SI|SD_p|SD_n>"""
+        lim_sigmaN_<X>_<E> of the limits of E (PICO-60: SD_p; XENONnT: SI and SD_n) and the xenon fog
+        SigmaN_fog_<SI|SD_p|SD_n>"""
         keys = []
         for exp in self.dd_experiments():
             keys.append('R_DD_' + exp)
@@ -4525,12 +4568,14 @@ class MADDMRunCmd(cmd.CmdShell):
                 keys.append('DD_%s_limit_code' % exp)
         keys += ['DD_LZ_SI_fraction', 'R_fog_Xe']
         for exp in self.dd_experiments():
-            keys += ['lim_sigmaN_%s_%s' % (X, exp) for X in (('SD_p',) if exp == 'PICO' else DD_MODEL_KEYS)]
+            keys += ['lim_sigmaN_%s_%s' % (X, exp) for X in DD_MODEL_KEYS
+                     if DD_MODEL_LIMIT[X] in ExpConstraints.DD_LIMIT_KEYS[exp]]
         return keys + list(direct_references.FOG_KEYS)
 
     def dd_experiments(self):
-        """DM-nucleon experiments of the report: LZ, PICO-60 and the XLZD projection when xlzd_limits is set"""
-        return ['LZ', 'PICO'] + (['XLZD'] if self.xlzd_exposure() else [])
+        """DM-nucleon experiments of the report: LZ, PICO-60, XENONnT (2025), XENONnT (2026) and the XLZD projection
+        when xlzd_limits is set"""
+        return ['LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026'] + (['XLZD'] if self.xlzd_exposure() else [])
 
     def dd_published_limits(self, mdm):
         """{experiment: {limit: published limit [cm^2]}} at mdm and at the rhoDM of the card (warnings are given by
@@ -4540,9 +4585,10 @@ class MADDMRunCmd(cmd.CmdShell):
                                        for exp in self.dd_experiments())
 
     def dd_counts(self, mdm):
-        """{'LZ', 'PICO', 'fog': counts} at the DM mass mdm (rapidd.calc_dRdE.nucleon_counts_mdm: N_model with the
-        alphas and the halo of the current point, held fixed when mdm changes, and N_ref/sigma of the reference
-        tables of LZ 2024, PICO-60 and the xenon fog)"""
+        """{'LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026', 'fog': counts} at the DM mass mdm
+        (rapidd.calc_dRdE.nucleon_counts_mdm: N_model with the alphas and the halo of the current point, held fixed
+        when mdm changes, and N_ref/sigma of the reference tables of LZ 2024, PICO-60, XENONnT (2025), XENONnT (2026)
+        and the xenon fog)"""
         from rapidd.calc_dRdE import nucleon_counts_mdm
         alphaq, halo_path = self._dd_rescaling_context
         counts = nucleon_counts_mdm(self.maddm_card, alphaq, mdm, tuple(DD_REFERENCES.values()), halo_path=halo_path)
@@ -4579,6 +4625,27 @@ class MADDMRunCmd(cmd.CmdShell):
                                                   for v in verdicts))
                 for X in DD_MODEL_KEYS]
         return dict(verdicts=verdicts, rows=rows)
+
+    def dd_mass_range(self, exp):
+        """(lowest, highest) tabulated DM mass [GeV] of the published DM-nucleon limits of the experiment exp, None if
+        none is loaded"""
+        keys = [k for k in ExpConstraints.DD_LIMIT_KEYS.get(exp, {}).values() if k in self.limits._dd_limit_mdm]
+        if not keys:
+            return None
+        return (min(float(np.min(self.limits._dd_limit_mdm[k])) for k in keys),
+                max(float(np.max(self.limits._dd_limit_mdm[k])) for k in keys))
+
+    def dd_screen_verdicts(self, table):
+        """verdicts of the direct_detection_table shown on screen: all, except the experiments of
+        DD_SCREEN_IN_RANGE_ONLY without a published limit at the DM mass of the run"""
+        res = self.last_results
+        return [V for V in table['verdicts'] if V['exp'] not in DD_SCREEN_IN_RANGE_ONLY or
+                any(res.get('lim_sigmaN_%s_%s' % (X, V['exp']), -1.) > 0 for X in DD_MODEL_KEYS)]
+
+    @staticmethod
+    def dd_screen_name(exp):
+        """name of the experiment in the screen table, without parentheses (XENONnT 2025)"""
+        return DD_EXPERIMENTS[exp][0].replace('(', '').replace(')', '')
 
     @staticmethod
     def dd_verdict(R, projection=False):
@@ -4654,7 +4721,7 @@ class MADDMRunCmd(cmd.CmdShell):
 
     def write_dd_limits(self, directory):
         """DD_limits.json of the run: the cross sections of the point (predictions), the published DM-nucleon limits
-        (limits: LZ, PICO-60, the XLZD projection when xlzd_limits is 200ty or 1000ty), the xenon neutrino fog (fog),
+        (limits: LZ, PICO-60, XENONnT (2025) and (2026), the XLZD projection when xlzd_limits is 200ty or 1000ty), the xenon neutrino fog (fog),
         and as functions of the DM mass the limits and the fog rescaled to the model (rescaled_limits, rescaled_fog:
         sigma_X/R), all at the rhoDM of the card (plotted in DD_limits.pdf by run_products)."""
         import json
@@ -4673,6 +4740,9 @@ class MADDMRunCmd(cmd.CmdShell):
         add('SD', 'p', 'PICO-60 (2019)', 'limit', 'sd_proton')
         add('SD', 'p', 'LZ (2024)', 'limit', 'sd_proton_lz')
         add('SD', 'n', 'LZ (2024)', 'limit', 'sd_neutron')
+        for year in ('2025', '2026'):
+            add('SI', 'pn', 'XENONnT (%s)' % year, 'limit', 'si_xenonnt_' + year)
+            add('SD', 'n', 'XENONnT (%s)' % year, 'limit', 'sd_neutron_xenonnt_' + year)
         xlzd = self.xlzd_exposure()
         if xlzd:
             label = 'XLZD %s (projected)' % xlzd.replace('ty', ' t yr')
@@ -4696,9 +4766,13 @@ class MADDMRunCmd(cmd.CmdShell):
                            'reference-count tables of RAPIDD, built with the inputs of each collaboration; null where '
                            'undefined; field limit: the published limit used). rescaled_fog: sigma_X/R_fog_Xe, with '
                            'the fog of the reference model of R_LZ. PICO-60: 19F with a step efficiency at 3.29 keV, '
-                           'reference model one-body NREFT (Fitzpatrick et al.) with the PICO-60 halo.',
+                           'reference model one-body NREFT (Fitzpatrick et al.) with the PICO-60 halo. XENONnT '
+                           '(2025) (arXiv:2409.17868) and (2026) (S2-only, arXiv:2601.11296): SI and SD_n, NR '
+                           'efficiencies of the data releases in [0.5, 5] keV, SD reference models Klos et al. 2013 '
+                           '(2025) and HMS central (2026).',
                            'limits: the published limits; fog: the xenon neutrino fog.',
-                           'Limits rescaled by 0.3/rhoDM; above table_max they are extrapolated as sigma(m_max)*mDM/m_max.',
+                           'Limits rescaled by 0.3/rhoDM; above table_max they are extrapolated as sigma(m_max)*mDM/m_max, '
+                           'except XENONnT (2025) and (2026), which have no limit outside 3 - 12 and 3 - 8 GeV.',
                            'XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309 (projected median 90% CL).',
                            'Neutrino fog: ' + direct_references.FOG_SOURCE + '; reference, not an exclusion.'])
         with open(pjoin(directory, 'DD_limits.json'), 'w') as out:
@@ -4813,29 +4887,40 @@ class MADDMRunCmd(cmd.CmdShell):
                 return sig, 'ALLOWED', bcolors.OKGREEN
 
             width = 27
-            ul_heads = [{'LZ': 'LZ 2024 ul', 'PICO': 'PICO-60 ul', 'XLZD': 'XLZD ul'}[V['exp']] for V in table['verdicts']]
-            logger.info(dd_header('Cross section [cm^2]', width, dd_cols, ''.join('%13s' % h for h in ul_heads)))
+            # columns of the experiments (XENONnT only inside the mass range of its limits), each as wide as its
+            # heading (at least 13)
+            shown = self.dd_screen_verdicts(table)
+            names = [self.dd_screen_name(V['exp']) for V in shown]
+            col = [max(13, len(n) + 5) for n in names]
+            ul_heads = ''.join('%*s' % (w, n + ' ul') for w, n in zip(col, names))
+            logger.info(dd_header('Cross section [cm^2]', width, dd_cols, ul_heads))
             for D in table['rows']:
                 cells = [nucleon_cell(dd_scaled(D['sig'], f), D['lims']) for f in dd_facs]
-                logger.info(dd_row(D['n'], width, cells,
-                                   ''.join('%13s' % self.dd_limit_text(lim) for lim in D['lims'].values())))
-            # R_DD of each experiment (the XLZD projection too), right-aligned with its ul column: one row with the
-            # title for All DM alone, one row per model column under the title otherwise
+                logger.info(dd_row(D['n'], width, cells, ''.join('%*s' % (w, self.dd_limit_text(D['lims'][V['exp']]))
+                                                                 for w, V in zip(col, shown))))
+            # R_DD of each experiment shown (the XLZD projection too), right-aligned with its ul column: one row with
+            # the title for All DM alone, one row per model column under the title otherwise
             prefix = width + 22 * len(dd_cols) - 2
             r_title = 'R_DD = expected signal / signal at 90% CL'
-            r_heads = ''.join('%13s' % DD_EXPERIMENTS[V['exp']][0] for V in table['verdicts'])
+            r_heads = ''.join('%*s' % (w, n) for w, n in zip(col, names))
             logger.info('')
             logger.info(('%-*s' % (prefix, '' if len(dd_cols) == 1 else r_title) + r_heads).rstrip())
             r_rows = [(r_title, 1.)] if len(dd_cols) == 1 else [('  ' + c, f) for c, f in zip(dd_cols, dd_facs)]
             for label, f in r_rows:
-                cells = ['no limit' if V['R'] < 0 else '%.2e' % dd_scaled(V['R'], f) for V in table['verdicts']]
-                logger.info(('%-*s' % (prefix, label) + ''.join('%13s' % c for c in cells)).rstrip())
+                cells = ['no limit' if V['R'] < 0 else '%.2e' % dd_scaled(V['R'], f) for V in shown]
+                logger.info(('%-*s' % (prefix, label) + ''.join('%*s' % (w, c) for w, c in zip(col, cells))).rstrip())
             logger.info('')
             logger.info('  ul: published 90% CL limits rescaled to the model:')
             logger.info('    - a model is excluded if R_DD > 1 for at least one experiment%s'
                         % (' (XLZD excluded)' if len(current) < len(table['verdicts']) else ''))
             logger.info('    - n/a = cross section is 0;')
             logger.info('    - no limit = mass outside the limit table or no reference signal.')
+            hidden = [V['exp'] for V in table['verdicts'] if V not in shown]
+            if hidden:
+                ranges = [self.dd_mass_range(exp) for exp in hidden]
+                logger.info('  %s: not shown, no limit at this DM mass (limits at %s GeV; see MadDM_results.txt).'
+                            % (', '.join(self.dd_screen_name(exp) for exp in hidden),
+                               ', '.join('%g - %g' % r for r in ranges if r)))
             if 'XLZD' in [V['exp'] for V in table['verdicts']]:
                 logger.info('  XLZD ul: projected sensitivity (%s), not used for the verdicts.'
                             % self.xlzd_exposure().replace('ty', ' t yr'))
@@ -4854,7 +4939,7 @@ class MADDMRunCmd(cmd.CmdShell):
             if sigma_e < 0:
                 logger.info('  Sigma_e: no theory prediction')
             else:
-                # XENONnT, DAMIC-M, DarkSide-50 as published and rescaled to the model (*): always shown, NO LIMIT
+                # XENONnT (2026), DAMIC-M, DarkSide-50 as published and rescaled to the model (*): always shown, NO LIMIT
                 # outside their mass range; XENON10, XENON1T S2-only (**): limit on sigma_e equivalent to
                 # p-value < 1 - CL
                 rows = []
@@ -5413,7 +5498,7 @@ class MADDMRunCmd(cmd.CmdShell):
             out.write(form_s('DD_LZ_SI_fraction') + '= ' +
                       '%-*s' % (dd_width, form_n(self.last_results.get('DD_LZ_SI_fraction', -1.))) +
                       ' # Fraction of the LZ signal of the model from its SI couplings, N_SI / (N_SI + N_SD)\n')
-            uls = ['%s ul' % {'LZ': 'LZ 2024', 'PICO': 'PICO-60', 'XLZD': 'XLZD'}[V['exp']] for V in table['verdicts']]
+            uls = ['%s ul' % DD_EXPERIMENTS[V['exp']][0] for V in table['verdicts']]
             out.write('\n# Cross sections of the model [cm^2] and the published limits rescaled to the model (sigma / R_DD):\n'
                       '# [%s]\n'
                       '# -1: no limit or no prediction; -2: n/a (zero cross section) or no sensitivity (R_DD = 0).\n'
@@ -6752,7 +6837,8 @@ When you are done with such edition, just press enter (or write 'done' or '0')
                 if len(values) == 1:
                     logger.error('%s <file> was removed: user-loaded direct detection limit tables are no longer '
                                  'supported (the limits are rescaled to the model with the target, efficiency and '
-                                 'reference model of each built-in limit table: LZ 2024, PICO-60, XLZD).' % args[0])
+                                 'reference model of each built-in limit table: LZ 2024, PICO-60, XENONnT (2025), '
+                                 'XENONnT (2026), XLZD).' % args[0])
                 logger.error('%s needs to be formatted as: %s (hypothetical measured signal of the gaussian '
                              'MultiNest likelihood)' % (args[0], usage))
                 return
@@ -7375,7 +7461,7 @@ class Multinest(object):
                                   'directSD_p': ('SD_p', 'spinSD_p'),
                                   'directSD_n': ('SD_n', 'spinSD_n')}
     # experiments of the half-gauss DM-nucleon likelihood (the XLZD projection never enters)
-    DIRECT_NUCLEON_EXPERIMENTS = ('LZ', 'PICO')
+    DIRECT_NUCLEON_EXPERIMENTS = ('LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026')
 
     def direct_nucleon_half_gauss_enabled(self):
         """DM-nucleon observables of the multinest card with the half_gauss likelihood"""
@@ -7384,8 +7470,9 @@ class Multinest(object):
 
     def direct_nucleon_half_gauss(self, results):
         """The single half-gauss DM-nucleon term of a point, added once whatever the number of half_gauss observables
-        among directSI, directSD_p, directSD_n: R_max = max(R_DD_LZ, R_DD_PICO) (expected signal of the model over the
-        signal at the published limit of the most constraining experiment; the XLZD projection never enters),
+        among directSI, directSD_p, directSD_n: R_max = max(R_DD_LZ, R_DD_PICO, R_DD_XENONnT_2025, R_DD_XENONnT_2026)
+        (expected signal of the model over the signal at the published limit of the most constraining experiment; the
+        XLZD projection never enters),
           -0.5 (log10 R_max / width)^2 if R_max > 1, else 0,
         with width (log10 of the Gaussian width) the smallest half_gauss_width of the enabled observables (the legacy
         names spinSI, spinSD_p, spinSD_n are still read). No contribution when no R is available (all -1)."""
@@ -7395,8 +7482,8 @@ class Multinest(object):
         if not getattr(self, '_direct_nucleon_info', False):
             self._direct_nucleon_info = True
             logger.info('DM-nucleon likelihood: directSI, directSD_p and directSD_n are combined into one half-gauss '
-                        'term from R_max = max(R_DD_LZ, R_DD_PICO) (model signal over the signal at the limit of the '
-                        'most constraining experiment), width %s.' % width)
+                        'term from R_max = max(R_DD_LZ, R_DD_PICO, R_DD_XENONnT_2025, R_DD_XENONnT_2026) (model '
+                        'signal over the signal at the limit of the most constraining experiment), width %s.' % width)
         R = max(results.get('R_DD_' + exp, -1.) for exp in self.DIRECT_NUCLEON_EXPERIMENTS)
         if R > 1:
             return -0.5*pow(np.log10(R), 2)/pow(width, 2)
@@ -7433,10 +7520,10 @@ class Multinest(object):
         logger.error('You are not using a valid likelihood function for %s. Omitting the contribution!' % obs)
         return 0.
         
-    # DM-electron limits of the half_gauss likelihood (directE): XENONnT, DAMIC-M and DarkSide-50 rescaled to the model
-    # (sigma_e / R_DD_e), XENON10 and XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at this
-    # mass, -2 = no sensitivity
-    DIRECT_ELECTRON_LIMITS = ('lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DAMICM_rescaled',
+    # DM-electron limits of the half_gauss likelihood (directE): XENONnT (2026), DAMIC-M and DarkSide-50 rescaled to the
+    # model (sigma_e / R_DD_e), XENON10 and XENON1T S2-only (from the recoil spectrum of the model); -1 = no limit at
+    # this mass, -2 = no sensitivity
+    DIRECT_ELECTRON_LIMITS = ('lim_sigma_e_XENONnT_2026_rescaled', 'lim_sigma_e_DAMICM_rescaled',
                               'lim_sigma_e_DS50_rescaled', 'lim_sigma_e_XENON10', 'lim_sigma_e_XENON1T')
 
     def direct_electron_half_gauss(self, results):
@@ -7447,7 +7534,7 @@ class Multinest(object):
         width = self.options['half_gauss_width'].get('directE', 0.01)
         if not getattr(self, '_direct_electron_info', False):
             self._direct_electron_info = True
-            logger.info('DM-electron likelihood: half-gauss term from R_e = sigma_e / the strongest of the XENONnT, '
+            logger.info('DM-electron likelihood: half-gauss term from R_e = sigma_e / the strongest of the XENONnT (2026), '
                         'DAMIC-M and DarkSide-50 (rescaled to the model, sigma_e / R_DD_e), XENON10 and XENON1T '
                         'limits, width %s.' % width)
         sigma = results.get('sigma_e', -1)
@@ -7536,8 +7623,8 @@ class Multinest(object):
                 self.output_observables.append('xsi')
                 
             if self.maddm_run.mode['direct_nucleon']:
-                # cross sections of the model and the ratios of the scan output (R_DD_LZ, R_DD_PICO enter the
-                # half_gauss likelihood)
+                # cross sections of the model and the ratios of the scan output (R_DD_LZ, R_DD_PICO,
+                # R_DD_XENONnT_2025, R_DD_XENONnT_2026 enter the half_gauss likelihood)
                 self.output_observables += ['sigmaN_' + X for X in DD_MODEL_KEYS]
                 self.output_observables += self.maddm_run.dd_scan_keys()
 

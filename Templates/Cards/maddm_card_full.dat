@@ -95,8 +95,9 @@
 # Nuclear responses of the DM-nucleus spectra (dRdE_nucleon.dat): chiral_eft
 # (SI: Hoferichter, Klos, Menendez, Schwenk 2019, with the two-body pion couplings; SD: Hoferichter, Menendez,
 # Schwenk 2020, with the two-body currents of the axial-vector coupling) or nreft (one-body NREFT responses, O_1
-# and O_4 only). The DM-nucleon ratios R (expected signal of the model over the signal at the limit of LZ 2024 and
-# PICO-60, and the limits rescaled to the cross sections of the model, sigma / R) always use chiral_eft.
+# and O_4 only). The DM-nucleon ratios R (expected signal of the model over the signal at the limit of LZ 2024,
+# PICO-60, XENONnT (2025) and XENONnT (2026), and the limits rescaled to the cross sections of the model, sigma / R)
+# always use chiral_eft.
    %(dd_nuclear_responses)s = dd_nuclear_responses ! chiral_eft or nreft
 
 # Annual modulation of the direct detection rates (DM-nucleus and DM-electron): the year

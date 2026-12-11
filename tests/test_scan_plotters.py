@@ -62,18 +62,18 @@ class ScanPlotsTests(unittest.TestCase):
         curves, meta = COUPLING.generate(path, coupling=.2)
         # scans written before the DM-electron limits were named after the experiment
         self.assertIn('electron_XENON10', meta['envelope_inputs'])
-        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
-        self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
-        self.assertEqual(meta['electron_limit_column'], 'lim_sigma_e_XENONnT_rescaled')
+        self.assertIn('electron_XENONnT_2026_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT_2026', meta['envelope_inputs'])
+        self.assertEqual(meta['electron_limit_column'], 'lim_sigma_e_XENONnT_2026_rescaled')
         self.assertEqual(meta['other_mass_columns'], ['mass#32'])
 
     def test_damicm_published_and_rescaled_are_alternatives(self):
-        """only one convention of each published/rescaled pair (XENONnT, DAMIC-M) enters the envelope, following
-        --electron-limit-column (default: the rescaled ones)"""
+        """only one convention of each published/rescaled pair (XENONnT (2026), DAMIC-M) enters the envelope,
+        following --electron-limit-column (default: the rescaled ones)"""
         cols = self.base()
         cols.update(sigma_e=np.array([1e-38,2e-38,3e-38]),
-                    lim_sigma_e_XENONnT=np.array([-1.,3e-39,5e-39]),
-                    lim_sigma_e_XENONnT_rescaled=np.array([-1.,2e-39,4e-39]),
+                    lim_sigma_e_XENONnT_2026=np.array([-1.,3e-39,5e-39]),
+                    lim_sigma_e_XENONnT_2026_rescaled=np.array([-1.,2e-39,4e-39]),
                     lim_sigma_e_DAMICM=np.array([1e-38,2e-38,3e-38]),
                     lim_sigma_e_DAMICM_rescaled=np.array([-1.,2.6e-38,3.9e-38]),
                     lim_sigma_e_DS50=np.array([-1.,5e-38,6e-38]),
@@ -88,25 +88,37 @@ class ScanPlotsTests(unittest.TestCase):
         np.testing.assert_allclose(curves['electron_DAMICM_fallback'][0], curves['electron_DAMICM'][0])
         self.assertTrue(np.isnan(curves['electron_DAMICM_fallback'][1:]).all())
         np.testing.assert_allclose(curves['upper_envelope'][0], curves['electron_DAMICM'][0])
-        self.assertIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
-        self.assertNotIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT_2026_rescaled', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT_2026', meta['envelope_inputs'])
         # DarkSide-50: the rescaled limit (halo of the card) enters; at the second mass it is -2 (no sensitivity in
         # the halo of the card): no fallback to the published limit there
         self.assertIn('electron_DS50_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_DS50', meta['envelope_inputs'])
         self.assertTrue(np.isnan(curves['electron_DS50_fallback']).all())
-        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT')
+        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e_XENONnT_2026')
         self.assertIn('electron_DAMICM', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM_rescaled', meta['envelope_inputs'])
-        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
-        self.assertNotIn('electron_XENONnT_rescaled', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT_2026', meta['envelope_inputs'])
+        self.assertNotIn('electron_XENONnT_2026_rescaled', meta['envelope_inputs'])
         self.assertNotIn('electron_DAMICM_rescaled_fallback', meta['envelope_inputs'])
-        # the old column name of the option still works
-        _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column='lim_sigma_e')
-        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
+        # the old column names of the option still work (before the experiment, before the year of the paper)
+        for old in ('lim_sigma_e', 'lim_sigma_e_XENONnT'):
+            _, meta = COUPLING.generate(path, coupling=.2, electron_limit_column=old)
+            self.assertIn('electron_XENONnT_2026', meta['envelope_inputs'])
         self.assertEqual(COUPLING.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; rescaled to the model')
         self.assertEqual(SUMMARY.electron_label('lim_sigma_e_DAMICM_rescaled'), 'DAMIC-M; rescaled to the model')
-        self.assertEqual(SUMMARY.electron_label('lim_sigma_e_XENONnT_rescaled'), 'XENONnT; rescaled to the model')
+        self.assertEqual(SUMMARY.electron_label('lim_sigma_e_XENONnT_2026_rescaled'),
+                         'XENONnT (2026); rescaled to the model')
+        self.assertEqual(COUPLING.electron_label('lim_sigma_e_XENONnT_2026'), 'XENONnT (2026); published convention')
+        # a scan with the XENONnT names without the year (before XENONnT (2025) was added) plots as XENONnT (2026)
+        old = {('lim_sigma_e_XENONnT' + k[len('lim_sigma_e_XENONnT_2026'):] if k.startswith('lim_sigma_e_XENONnT_2026')
+                else k): v for k, v in cols.items()}
+        scan_file(self.root/'old_xenonnt.txt', old)
+        curves_old, meta_old = COUPLING.generate(self.root/'old_xenonnt.txt', coupling=.2)
+        self.assertIn('electron_XENONnT_2026_rescaled', meta_old['envelope_inputs'])
+        np.testing.assert_allclose(curves_old['upper_envelope'], curves['upper_envelope'])
+        manifest = SUMMARY.generate(dict(old), self.root, 'old_xenonnt')
+        self.assertIn('lim_sigma_e_XENONnT_2026_rescaled', manifest['plots']['electron_recoil']['columns'])
 
     def test_direct_nucleon_uses_the_ratios(self):
         """scans with R_DD_*: the ratios against R = 1 and the model cross sections; coupling at the limit
@@ -117,10 +129,13 @@ class ScanPlotsTests(unittest.TestCase):
                     sigmaN_SD_p=n(0., 0., 0.), sigmaN_SD_n=n(0., 0., 0.),
                     R_DD_LZ=n(16., 1., .5), DD_LZ_limit_code=n(1, 1, 1), R_DD_PICO=n(-1., 1e-3, 1e-3),
                     R_DD_XLZD=n(1e3, 80., 20.), DD_XLZD_limit_code=n(1, 1, 1), DD_LZ_SI_fraction=n(1., 1., 1.),
-                    R_fog_Xe=n(1e3, 1e2, 10.), lim_sigmaN_SI_p_LZ=n(1e-47, 1e-47, 1e-47))
+                    R_fog_Xe=n(1e3, 1e2, 10.), lim_sigmaN_SI_p_LZ=n(1e-47, 1e-47, 1e-47),
+                    R_DD_XENONnT_2025=n(81., -1., -1.), DD_XENONnT_2025_limit_code=n(1, -1, -1),
+                    R_DD_XENONnT_2026=n(16., -1., -1.), DD_XENONnT_2026_limit_code=n(1, -1, -1))
         manifest = SUMMARY.generate(cols, self.root, 'ratios')
         self.assertEqual(manifest['plots']['dd_ratios']['columns'],
-                         ['R_DD_LZ', 'R_DD_PICO', 'R_DD_XLZD', 'R_fog_Xe', 'dd_exclusion_threshold'])
+                         ['R_DD_LZ', 'R_DD_PICO', 'R_DD_XENONnT_2025', 'R_DD_XENONnT_2026', 'R_DD_XLZD', 'R_fog_Xe',
+                          'dd_exclusion_threshold'])
         self.assertIn('sigmaN_SI_p', manifest['plots']['dd_cross_sections']['columns'])
         # the model cross sections against the limits rescaled to the model, sigma_X / R
         comparison = manifest['plots']['dd_comparison']['columns']
@@ -132,6 +147,8 @@ class ScanPlotsTests(unittest.TestCase):
         rescaled = SUMMARY.dd_rescaled_columns(dict(cols))
         styles = dict((key, props) for key, _, props in rescaled)
         self.assertEqual(styles['lim_sigmaN_SI_p_resc_LZ']['ls'], '--')
+        self.assertEqual(styles['lim_sigmaN_SI_p_resc_XENONnT_2025']['ls'], '-.')
+        self.assertIn('lim_sigmaN_SI_p_resc_XENONnT_2026', comparison)
         self.assertEqual(styles['lim_sigmaN_SI_p_resc_XLZD']['ls'], ':')
         self.assertEqual(styles['lim_sigmaN_SI_p_resc_fog']['ls'], ':')
         work = dict(cols)
@@ -148,7 +165,11 @@ class ScanPlotsTests(unittest.TestCase):
         curves, meta = COUPLING.generate(path, coupling=.2)
         np.testing.assert_allclose(curves['LZ'], .2*cols['R_DD_LZ']**-.25)
         self.assertTrue(np.isnan(curves['PICO'][0]))
-        self.assertEqual(sorted(k for k in meta['envelope_inputs']), ['LZ', 'PICO'])
+        self.assertEqual(sorted(k for k in meta['envelope_inputs']), ['LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026'])
+        # the coupling at the XENONnT limits (only where they have a limit, 3 - 12 GeV)
+        np.testing.assert_allclose(curves['XENONnT_2025'][0], .2*81.**-.25)
+        self.assertTrue(np.isnan(curves['XENONnT_2025'][1:]).all())
+        self.assertIn('XENONnT_2025', meta['direct_reference_sources'])
         self.assertIn('R_fog_Xe', curves)
 
     def test_old_nucleon_columns_are_ignored(self):
@@ -169,7 +190,7 @@ class ScanPlotsTests(unittest.TestCase):
         curves, meta = COUPLING.generate(path, coupling=.2)
         for key in ('SI_p', 'SI_eq', 'SigmaN_fog_SI'):
             self.assertNotIn(key, curves)
-        self.assertIn('electron_XENONnT', meta['envelope_inputs'])
+        self.assertIn('electron_XENONnT_2026', meta['envelope_inputs'])
 
     def test_relic_only_and_indirect_only(self):
         for kind in ('relic','indirect'):

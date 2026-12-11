@@ -195,10 +195,15 @@ def scan_slices(columns, axis=None, select=None, group_by=None):
 
 
 # DM-nucleon ratios of the scans of MadDM (model signal / signal at the limit, excluded if > 1): (column, label)
-DD_RATIOS = (('R_DD_LZ', 'LZ (2024)'), ('R_DD_PICO', 'PICO-60 (2019); SD proton'), ('R_DD_XLZD', 'XLZD (projected)'),
-             ('R_fog_Xe', 'Xe neutrino fog (reference)'))
-# DM-electron columns of the scans written before they were named after the experiment
-ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_rescaled',
+DD_RATIOS = (('R_DD_LZ', 'LZ (2024)'), ('R_DD_PICO', 'PICO-60 (2019); SD proton'),
+             ('R_DD_XENONnT_2025', 'XENONnT (2025)'), ('R_DD_XENONnT_2026', 'XENONnT (2026)'),
+             ('R_DD_XLZD', 'XLZD (projected)'), ('R_fog_Xe', 'Xe neutrino fog (reference)'))
+# DM-electron columns of the scans written before they were named after the experiment (and the XENONnT ones before
+# the year of the paper was added)
+ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT_2026', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_2026_rescaled',
+                           'lim_sigma_e_XENONnT': 'lim_sigma_e_XENONnT_2026',
+                           'lim_sigma_e_XENONnT_rescaled': 'lim_sigma_e_XENONnT_2026_rescaled',
+                           'R_DD_e_XENONnT': 'R_DD_e_XENONnT_2026',
                            'lim_sigma_e_Xenon10': 'lim_sigma_e_XENON10', 'lim_sigma_e_Xenon1T': 'lim_sigma_e_XENON1T'}
 
 
@@ -211,15 +216,18 @@ def rename_legacy_columns(cols):
 # DM-nucleon cross sections of the model and the ratios of their rescaled limits sigma_X / R: (ratio column,
 # experiment key, label, line style)
 DD_RESCALED = (('R_DD_LZ', 'LZ', 'LZ (2024)', '--'), ('R_DD_PICO', 'PICO', 'PICO-60 (2019)', '--'),
+               ('R_DD_XENONnT_2025', 'XENONnT_2025', 'XENONnT (2025)', '-.'),
+               ('R_DD_XENONnT_2026', 'XENONnT_2026', 'XENONnT (2026)', '-.'),
                ('R_DD_XLZD', 'XLZD', 'XLZD (projected)', ':'), ('R_fog_Xe', 'fog', 'Xe neutrino fog', ':'))
 DD_MODEL = (('SI_p', 'SI proton'), ('SI_n', 'SI neutron'), ('SD_p', 'SD proton'), ('SD_n', 'SD neutron'))
 
 
 def dd_rescaled_columns(cols):
-    """Adds to cols the limits rescaled to the model, lim_sigmaN_<X>_resc_<E> = sigmaN_<X> / R_E (E: LZ, PICO, XLZD
-    and the xenon fog with R_fog_Xe; NaN where sigma_X <= 0 or R <= 0), and returns [(column, label, props)]: for
-    each cross section X with some sigma_X > 0, the model column followed by its rescaled limits (ls '--' for the
-    limits, ':' for XLZD and the fog). Scans without R_DD_* columns give []."""
+    """Adds to cols the limits rescaled to the model, lim_sigmaN_<X>_resc_<E> = sigmaN_<X> / R_E (E: LZ, PICO,
+    XENONnT_2025, XENONnT_2026, XLZD and the xenon fog with R_fog_Xe; NaN where sigma_X <= 0 or R <= 0), and returns
+    [(column, label, props)]: for each cross section X with some sigma_X > 0, the model column followed by its
+    rescaled limits (ls '--' for LZ and PICO-60, '-.' for XENONnT, ':' for XLZD and the fog). Scans without R_DD_*
+    columns give []."""
     ratios = [r for r in DD_RESCALED if r[0] in cols]
     if not ratios:
         return []
@@ -242,8 +250,8 @@ def dd_rescaled_columns(cols):
 
 
 def electron_label(key):
-    return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
-            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; rescaled to the model',
+    return {'lim_sigma_e_XENONnT_2026': 'XENONnT (2026); published convention',
+            'lim_sigma_e_XENONnT_2026_rescaled': 'XENONnT (2026); rescaled to the model',
             'lim_sigma_e_XENON10': 'XENON10; S2-only',
             'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
@@ -612,6 +620,8 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
                                     ('SD_n', 'SD neutron'))],
              r'Nucleon cross section [cm$^2$]', 'Nuclear recoil: cross sections of the model')
     manifest['direct_reference_sources'] = {
+        'XENONnT_2025': 'RAPIDD lib/experiments/XENONnT: arXiv:2409.17868 Fig. 3, SI and SD-n, 3 - 12 GeV',
+        'XENONnT_2026': 'RAPIDD lib/experiments/XENONnT: arXiv:2601.11296 Fig. 4, SI and SD-n, 3 - 8 GeV',
         'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM',
         'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; NOT an exclusion'}
     # the model cross sections against the limits rescaled to the model, sigma_X / R (scans with R_DD_* only)

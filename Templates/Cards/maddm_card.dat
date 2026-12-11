@@ -83,8 +83,9 @@
 # Nuclear responses of the DM-nucleus spectra (dRdE_nucleon.dat): chiral_eft
 # (SI: Hoferichter, Klos, Menendez, Schwenk 2019, with the two-body pion couplings; SD: Hoferichter, Menendez,
 # Schwenk 2020, with the two-body currents of the axial-vector coupling) or nreft (one-body NREFT responses, O_1
-# and O_4 only). The DM-nucleon ratios R (expected signal of the model over the signal at the limit of LZ 2024 and
-# PICO-60, and the limits rescaled to the cross sections of the model, sigma / R) always use chiral_eft.
+# and O_4 only). The DM-nucleon ratios R (expected signal of the model over the signal at the limit of LZ 2024,
+# PICO-60, XENONnT (2025) and XENONnT (2026), and the limits rescaled to the cross sections of the model, sigma / R)
+# always use chiral_eft.
    %(dd_nuclear_responses)s = dd_nuclear_responses ! chiral_eft or nreft
 
 # Annual modulation of the direct detection rates (DM-nucleus and DM-electron): the year
@@ -96,7 +97,7 @@
    %(day_bins)s       = day_bins  ! number of time bins of the year
 
 # Projected XLZD sensitivity (median 90 percent CL upper limits on the SI and SD DM-nucleon cross
-# sections for 200 or 1000 tonne-years), shown next to LZ and PICO-60 at the end of direct_nucleon: its own
+# sections for 200 or 1000 tonne-years), shown next to the published limits at the end of direct_nucleon: its own
 # model/limit ratio and limits rescaled to the model (xenon with the LZ efficiency; never in the MultiNest likelihood)
 # (SI: arXiv:2410.17137; SD: arXiv:2203.02309, 5 GeV - 1 TeV)
    %(xlzd_limits)s = xlzd_limits ! off, 200ty, 1000ty

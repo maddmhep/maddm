@@ -194,7 +194,8 @@ def gce_plot(result, output):
 
 DD_MODEL_PANELS = (('SI_p', 'SI', 'p', r'$\sigma_{\rm SI}^{p}$'), ('SI_n', 'SI', 'pn', r'$\sigma_{\rm SI}^{n}$'),
                    ('SD_p', 'SD', 'p', r'$\sigma_{\rm SD}^{p}$'), ('SD_n', 'SD', 'n', r'$\sigma_{\rm SD}^{n}$'))
-DD_RESCALED_STYLE = {'LZ': ('#1c6ba0', '-'), 'PICO': ('#d7902a', '-'), 'XLZD': ('#6a3d9a', '--'), 'fog': ('#777777', ':')}
+DD_RESCALED_STYLE = {'LZ': ('#1c6ba0', '-'), 'PICO': ('#d7902a', '-'), 'XENONnT_2025': ('#2a9d8f', '-.'),
+                     'XENONnT_2026': ('#c0392b', '-.'), 'XLZD': ('#6a3d9a', '--'), 'fog': ('#777777', ':')}
 
 
 def dd_rescaled_series(result, key):
@@ -216,7 +217,8 @@ def dd_rescaled_series(result, key):
 
 def dd_limits_plot(data, output):
     """The four DM-nucleon cross sections of the model (one panel each: SI_p, SI_n, SD_p, SD_n; markers at mDM,
-    hollow for the thermal fraction) against the limits of LZ, PICO-60 and the XLZD projection rescaled to the model
+    hollow for the thermal fraction) against the limits of LZ, PICO-60, XENONnT (2025) and (2026) and the XLZD
+    projection rescaled to the model
     (sigma_X/R, rescaled_limits of DD_limits.json) and the xenon neutrino fog rescaled in the same way (rescaled_fog);
     the published limits of the same kind are drawn faint for reference. Returns False (and writes nothing) for a
     file without rescaled_limits (written before the ratios of event counts)."""
@@ -269,7 +271,8 @@ def dd_limits_plot(data, output):
             ax.legend(loc='best', frameon=False, fontsize=8)
     fig.supxlabel('Rescaled limits: published 90% CL limits rescaled to the model, $\\sigma_X/R$ with '
                   '$R = N_{\\rm model}/N_{\\rm ref}(\\sigma_{\\rm lim})$ (couplings of the point held fixed); grey: published '
-                  'limits (reference models). PICO-60: 19F, step efficiency at 3.29 keV.\n'
+                  'limits (reference models). PICO-60: 19F, step efficiency at 3.29 keV. XENONnT (2025), (2026): 3 - 12, '
+                  '3 - 8 GeV, NR efficiency in [0.5, 5] keV.\n'
                   'Neutrino fog: O’Hare (2021), arXiv:2109.03116, rescaled with $R_{\\rm fog} = N_{\\rm model}/N_{\\rm ref}'
                   '(\\sigma_{\\rm fog})$; reference, not an exclusion.', fontsize=8)
     if plotted:

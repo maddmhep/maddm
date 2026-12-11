@@ -5,14 +5,15 @@ prior loguniform # [uniform, loguniform, user]
 #
 loglikelihood relic        gaussian   # [gaussian, half_gauss, user] half_gauss width automaticc
 # directSI, directSD_p, directSD_n: with half_gauss they are combined into ONE term per point (added once), from
-# R_max = max(R_DD_LZ, R_DD_PICO) (expected signal of the model / signal at the limit of the most constraining of
-# LZ 2024 and PICO-60): -0.5 (log10 R_max / width)^2 if R_max > 1; width = the smallest of the enabled ones.
+# R_max = max(R_DD_LZ, R_DD_PICO, R_DD_XENONnT_2025, R_DD_XENONnT_2026) (expected signal of the model / signal at
+# the limit of the most constraining of LZ 2024, PICO-60, XENONnT (2025) and XENONnT (2026)):
+# -0.5 (log10 R_max / width)^2 if R_max > 1; width = the smallest of the enabled ones.
 # gaussian: -0.5 ((R - 1)/(width/value))^2 with set dd_si_limits / dd_sd_limits <value> <width> and R = R_DD_meas_<X>
 # = expected LZ signal of the model / signal of the reference model X (SI, SD_p, SD_n) at the measured value
 loglikelihood directSI     half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_p   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
 loglikelihood directSD_n   half_gauss 0.01 # [gaussian, half_gauss, user] log10(gauss_width) - for half_gauss
-# directE (DM-electron): half_gauss from R_e = sigma_e / the strongest limit at the DM mass (XENONnT and DAMIC-M
+# directE (DM-electron): half_gauss from R_e = sigma_e / the strongest limit at the DM mass (XENONnT (2026) and DAMIC-M
 # rescaled to the RAPIDD responses, DarkSide-50, XENON10, XENON1T): -0.5 (log10 R_e / width)^2 if R_e > 1
 loglikelihood directE      half_gauss 0.01 # [half_gauss, user] log10(gauss_width) - for half_gauss
 #

@@ -182,7 +182,7 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(constraints.PBAR_max(100., '22.25', rho=.4), -1.)
 
     def test_dm_electron_limits(self):
-        """published XENONnT, DAMIC-M and DarkSide-50 limits: table values, mass ranges, density; no rescaled limit
+        """published XENONnT (2026), DAMIC-M and DarkSide-50 limits: table values, mass ranges, density; no rescaled limit
         tables (the rescaled limits are sigma_e / R_DD_e, computed by MADDMRunCmd)"""
         constraints = ENV['ExpConstraints']()
         self.assertFalse(hasattr(constraints, 'set_dme_halo_factors'))
@@ -210,8 +210,15 @@ class LookupTests(unittest.TestCase):
             constraints.DMe_max(.1, experiment='SENSEI')
         with self.assertRaises(TypeError):
             constraints.DMe_max(.1, rescaled=True)
-        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT', 'XENONnT_rescaled'),
+        self.assertEqual(ENV['ExpConstraints'].DME_RESCALED_PAIRS, (('XENONnT_2026', 'XENONnT_2026_rescaled'),
                                                                    ('DAMICM', 'DAMICM_rescaled'), ('DS50', 'DS50_rescaled')))
+        # XENONnT (2026) S2-only: the default experiment of DMe_max, table XENONnT_2026_DMe_SI.dat
+        constraints.set_rhoDM(.3)
+        xnt = np.loadtxt(exp_dir/'XENONnT'/'XENONnT_2026_DMe_SI.dat')
+        self.assertAlmostEqual(constraints.DMe_max(xnt[3, 0], experiment='XENONnT_2026')/xnt[3, 1], 1., places=8)
+        self.assertEqual(constraints.DMe_max(xnt[3, 0]), constraints.DMe_max(xnt[3, 0], experiment='XENONnT_2026'))
+        with self.assertRaises(ValueError):
+            constraints.DMe_max(.1, experiment='XENONnT')
 
 
     def test_electron_targets_match_rapidd(self):

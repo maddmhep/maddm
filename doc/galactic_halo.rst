@@ -58,7 +58,7 @@ stream and the laboratory velocity; it enters only the recoil rates, since
 the annihilation depends only on the stream speed.
 
 The published direct-detection limits assume the halo of each
-collaboration (the default SHM, except PICO-60). The ratios R of the
+collaboration (the default SHM of LZ and XENONnT, except PICO-60). The ratios R of the
 DM-nucleon and DM-electron verdicts (and the limits rescaled to the
 model) compute the signal of the model with the halo of the card and
 the signal of the reference model of each published limit with the halo

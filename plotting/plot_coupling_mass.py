@@ -8,10 +8,11 @@ With multiple mass columns, the last one is selected by default and reported.
 Use --mass-column 'mass#9000005' to choose explicitly.
 The CSV retains all scanned masses. Missing analyses are skipped.
 Electron cross sections use --dd-electron-power (defaults to --dd-nucleon-power).
-The envelope uses the XENONnT, DAMIC-M and DarkSide-50 limits rescaled to the model, sigma_e / R_DD_e with
+The DM-nucleon envelope uses R_DD of LZ, PICO-60, XENONnT (2025) and XENONnT (2026); XLZD and the fog are references.
+The envelope uses the XENONnT (2026), DAMIC-M and DarkSide-50 limits rescaled to the model, sigma_e / R_DD_e with
 R_DD_e = N_model/N_ref(sigma_lim) (the published ones where no rescaled limit exists, -1); the published ones are shown as
 alternatives.
-Use --electron-limit-column lim_sigma_e_XENONnT to put the published ones in the envelope.
+Use --electron-limit-column lim_sigma_e_XENONnT_2026 to put the published ones in the envelope.
 Use --mass-column 'mass#9000005' (or --x-column) to choose the axis.
 Use --select 'BLOCK#1=0.1' to fix parameters; repeat for additional selections.
 Repeated x values are split by the other scanned inputs automatically.
@@ -327,6 +328,7 @@ def scan_slices(columns, axis=None, select=None, group_by=None):
 # the envelope). The coupling at the limit is g_ref R^(-1/power); the XLZD projection and the neutrino fog are
 # references only.
 DD_RATIOS = (('R_DD_LZ', 'LZ (2024)', True), ('R_DD_PICO', 'PICO-60 (2019); SD proton', True),
+             ('R_DD_XENONnT_2025', 'XENONnT (2025)', True), ('R_DD_XENONnT_2026', 'XENONnT (2026)', True),
              ('R_DD_XLZD', 'XLZD (projected)', False), ('R_fog_Xe', 'Xe neutrino fog', False))
 
 
@@ -336,11 +338,15 @@ def dd_ratio_channels(cols):
 
 
 # (published, rescaled) columns of the same DM-electron limit (MadDM ExpConstraints.DME_RESCALED_PAIRS)
-ELECTRON_PAIRS = (('lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'),
+ELECTRON_PAIRS = (('lim_sigma_e_XENONnT_2026', 'lim_sigma_e_XENONnT_2026_rescaled'),
                   ('lim_sigma_e_DAMICM', 'lim_sigma_e_DAMICM_rescaled'),
                   ('lim_sigma_e_DS50', 'lim_sigma_e_DS50_rescaled'))
-# DM-electron columns of the scans written before they were named after the experiment
-ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_rescaled',
+# DM-electron columns of the scans written before they were named after the experiment (and the XENONnT ones before
+# the year of the paper was added)
+ELECTRON_LEGACY_COLUMNS = {'lim_sigma_e': 'lim_sigma_e_XENONnT_2026', 'lim_sigma_e_rescaled': 'lim_sigma_e_XENONnT_2026_rescaled',
+                           'lim_sigma_e_XENONnT': 'lim_sigma_e_XENONnT_2026',
+                           'lim_sigma_e_XENONnT_rescaled': 'lim_sigma_e_XENONnT_2026_rescaled',
+                           'R_DD_e_XENONnT': 'R_DD_e_XENONnT_2026',
                            'lim_sigma_e_Xenon10': 'lim_sigma_e_XENON10', 'lim_sigma_e_Xenon1T': 'lim_sigma_e_XENON1T'}
 
 
@@ -351,8 +357,8 @@ def rename_legacy_columns(cols):
 
 
 def electron_label(key):
-    return {'lim_sigma_e_XENONnT': 'XENONnT; published convention',
-            'lim_sigma_e_XENONnT_rescaled': 'XENONnT; rescaled to the model',
+    return {'lim_sigma_e_XENONnT_2026': 'XENONnT (2026); published convention',
+            'lim_sigma_e_XENONnT_2026_rescaled': 'XENONnT (2026); rescaled to the model',
             'lim_sigma_e_XENON10': 'XENON10; S2-only',
             'lim_sigma_e_XENON1T': 'XENON1T; S2-only',
             'lim_sigma_e_DAMICM': 'DAMIC-M; Si, QCDark',
@@ -420,10 +426,10 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     electron_limits = [key for key in cols if key.startswith('lim_sigma_e_')]
     if electron_limit_column is not None and numeric(cols, electron_limit_column) is None:
         raise ValueError('Missing numeric electron limit column: ' + electron_limit_column)
-    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_XENONnT'])
+    primary_electron = electron_limit_column or choose(cols, ['lim_sigma_e_XENONnT_2026_rescaled', 'lim_sigma_e_XENONnT_2026'])
     if electron_limit_column and electron_limit_column not in electron_limits:
         electron_limits.append(electron_limit_column)
-    # The published and rescaled limits of XENONnT, DAMIC-M and DarkSide-50 are two conventions for the same experiment: only
+    # The published and rescaled limits of XENONnT (2026), DAMIC-M and DarkSide-50 are two conventions for the same experiment: only
     # one of each pair enters the exclusion envelope: the rescaled ones (default), the published ones if the selected
     # XENONnT column is the published one (the other member of a pair if one is missing).
     use_rescaled = bool(primary_electron) and primary_electron.endswith('_rescaled')
@@ -577,7 +583,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
             'powers':{'direct':dd_nucleon_power,'electron':dd_electron_power,'indirect':id_power,'freezeout':relic_power},
             'rate_columns':references,'limit_columns':targets,
             'electron_limit_column':primary_electron,
-            'direct_reference_sources': {'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM', 'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; reference, not exclusion'},
+            'direct_reference_sources': {'XENONnT_2025': 'RAPIDD lib/experiments/XENONnT: arXiv:2409.17868 Fig. 3, SI and SD-n, 3 - 12 GeV', 'XENONnT_2026': 'RAPIDD lib/experiments/XENONnT: arXiv:2601.11296 Fig. 4, SI and SD-n, 3 - 8 GeV', 'XLZD': 'RAPIDD lib/experiments/XLZD: SI arXiv:2410.17137, SD arXiv:2203.02309; projected median 90% CL, rescaled to rhoDM', 'neutrino_fog': 'https://github.com/cajohare/NeutrinoFog; arXiv:2109.03116; xenon, rescaled to rhoDM; reference, not exclusion'},
             'envelope_inputs':upper_keys,'relic_target_cm3_s':relic_target,
             'GCE_upper_limit_methods':{k:int(np.sum(methods==k)) for k in sorted(set(methods)-{''})},
             'notes':notes+['Envelope = strongest available individual constraint, no joint likelihood.',
@@ -608,8 +614,8 @@ def main():
     p.add_argument('--xlabel', help='Override the mass-axis label')
     p.add_argument('--dd-electron-power', type=float,
                    help='DM-electron cross-section scaling exponent (default: --dd-nucleon-power)')
-    p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: lim_sigma_e_XENONnT_rescaled, '
-                   'the limits rescaled to the model, sigma_e/R_DD_e; lim_sigma_e_XENONnT for the published ones)')
+    p.add_argument('--electron-limit-column', help='Electron convention included in the envelope (default: lim_sigma_e_XENONnT_2026_rescaled, '
+                   'the limits rescaled to the model, sigma_e/R_DD_e; lim_sigma_e_XENONnT_2026 for the published ones)')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--coupling','--g-ref',type=float,help='Benchmark coupling used to produce the scan')
     group.add_argument('--coupling-column',help='Use a per-mass benchmark coupling column instead')

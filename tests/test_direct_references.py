@@ -104,6 +104,67 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(table_max, np.loadtxt(xlzd/'XLZD_SI_200ty.dat')[:, 0].max())
         self.assertIsNone(limits.dd_limit_table('missing', 1e3))
 
+    def test_xenonnt_limits_no_extrapolation(self):
+        """XENONnT (2025) and (2026): SI and SD_n tables of RAPIDD (3 - 12 and 3 - 8 GeV), rescaled to rhoDM, -1
+        outside them (no extrapolation), no SD_p limit; dd_limits_at gives SI and SD_n only"""
+        from test_sigmav_channel_limits import ENV
+        limits = ENV['ExpConstraints']()
+        limits.load_constraints()
+        xnt = refs.ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'/'XENONnT'
+        if not (xnt/'XENONnT_2025_SI.dat').is_file():
+            self.skipTest('RAPIDD submodule (vendor/RAPIDD_for_DM) not checked out')
+        self.assertEqual(set(limits.DD_NO_EXTRAPOLATION), {'si_xenonnt_2025', 'sd_neutron_xenonnt_2025',
+                                                           'si_xenonnt_2026', 'sd_neutron_xenonnt_2026'})
+        for year, m_max in (('2025', 12.), ('2026', 8.)):
+            exp = 'XENONnT_' + year
+            for name, value in (('SI', lambda m: limits.SI_max(m, exp)), ('SDn', lambda m: limits.SD_max(m, 'n', exp))):
+                data = np.loadtxt(xnt/('XENONnT_%s_%s.dat' % (year, name)))
+                self.assertEqual((data[0, 0], data[-1, 0]), (3., m_max))
+                limits.set_rhoDM(.3)
+                for m, sig in data:
+                    self.assertAlmostEqual(value(m)/sig, 1., places=10)
+                limits.set_rhoDM(.6)
+                self.assertAlmostEqual(value(data[2, 0])/data[2, 1], .5, places=10)
+                limits.set_rhoDM(.3)
+                self.assertEqual(value(2.9), -1)
+                self.assertEqual(value(m_max*1.001), -1)
+                self.assertEqual(value(1e3), -1)
+                mass, _, table_max = limits.dd_limit_table(limits.DD_LIMIT_KEYS[exp]['SI' if name == 'SI' else 'SD_n'],
+                                                           1e3)
+                self.assertEqual((mass[-1], table_max), (m_max, m_max))
+            self.assertEqual(limits.SD_max(6., 'p', exp), -1)
+            at = limits.dd_limits_at(6., exp, quiet=True)
+            self.assertEqual(set(at), {'SI', 'SD_n'})
+            self.assertTrue(all(v > 0 for v in at.values()))
+            self.assertTrue(all(v == -1 for v in limits.dd_limits_at(50., exp, quiet=True).values()))
+        # the other limits are still extrapolated above their tables
+        lz = np.loadtxt(refs.ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'/'lz2024'/'LZ2024_SI.dat')
+        top = lz[np.argmax(lz[:, 0])]
+        self.assertAlmostEqual(limits.SI_max(10.*top[0])/(10.*top[1]), 1., places=10)
+
+    def test_xenonnt_verdict_and_rescaled_limits(self):
+        """dd_rescaled_results: a light model excluded only by XENONnT (2025) (R from its SD_n limit for an
+        SD_p-dominated model: no SD_p limit), XENONnT (2026) with no limit at the mass, LZ without limit"""
+        s = self.run_scope()
+        inputs = {'LZ': {'model': 1., 'ref_per_sigma': {'SI': 0., 'SD_n': 0., 'SD_p': 0.},
+                         'limits': ('SD_p', 'SI', 'SD_n')},
+                  'XENONnT_2025': {'model': 4., 'ref_per_sigma': {'SI': 1e39, 'SD_n': 1e34}, 'limits': ('SD_n', 'SI')},
+                  'XENONnT_2026': {'model': 4., 'ref_per_sigma': {'SI': 1e39, 'SD_n': 1e34}, 'limits': ('SD_n', 'SI')}}
+        published = {'LZ': {'SI': -1, 'SD_n': -1, 'SD_p': -1}, 'XENONnT_2025': {'SI': 2e-45, 'SD_n': 2e-34},
+                     'XENONnT_2026': {'SI': -1, 'SD_n': -1}}
+        sig = {'SI_p': 0., 'SI_n': 0., 'SD_p': 1e-38, 'SD_n': 1e-41}
+        out = s['dd_rescaled_results'](inputs, published, sig)
+        self.assertEqual(out['R_DD_LZ'], -1.)
+        self.assertAlmostEqual(out['R_DD_XENONnT_2025'], 2.)
+        self.assertEqual((out['DD_XENONnT_2025_limit'], out['DD_XENONnT_2025_limit_code']), ('SD_n', 2))
+        self.assertAlmostEqual(out['lim_sigmaN_SD_p_resc_XENONnT_2025'], 5e-39)
+        self.assertEqual(out['lim_sigmaN_SD_p_XENONnT_2025'], -1.)          # no SD_p limit published
+        self.assertEqual(out['lim_sigmaN_SD_n_XENONnT_2025'], 2e-34)
+        self.assertEqual((out['R_DD_XENONnT_2026'], out['DD_XENONnT_2026_limit_code']), (-1., -1))
+        self.assertEqual(out['lim_sigmaN_SD_p_resc_XENONnT_2026'], -1.)
+        self.assertEqual(s['DD_REFERENCES']['XENONnT_2025'], 'XENONnT_2025')
+        self.assertEqual(s['DD_EXPERIMENTS']['XENONnT_2026'], ('XENONnT (2026)', 'Xe'))
+
     @staticmethod
     def run_scope(*methods, **extra):
         """module-level DD_* / dd_* definitions and the given MADDMRunCmd methods of maddm_run_interface.py"""
@@ -272,18 +333,21 @@ class ReferenceTests(unittest.TestCase):
     def test_dme_rescaled_results(self):
         """R_DD_e_<E> = N_model / N_ref(sigma_lim^published) and lim_sigma_e_<E>_rescaled = sigma_e / R"""
         s = self.run_scope()
-        counts = {'XENONnT': {'model': 6e-40, 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}, 'DAMICM': None,
+        counts = {'XENONnT_2026': {'model': 6e-40, 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}, 'DAMICM': None,
                   'DS50': {'model': 0., 'ref_per_sigma': {'e': 1.}, 'limits': ('e',)}}
-        out = s['dme_rescaled_results'](counts, {'XENONnT': 1e-40, 'DAMICM': 1e-39, 'DS50': 1e-38}, 3e-40)
-        self.assertEqual(set(out), {'R_DD_e_XENONnT', 'R_DD_e_DAMICM', 'R_DD_e_DS50', 'lim_sigma_e_XENONnT_rescaled',
-                                    'lim_sigma_e_DAMICM_rescaled', 'lim_sigma_e_DS50_rescaled'})
-        self.assertAlmostEqual(out['R_DD_e_XENONnT'], 6.)
-        self.assertAlmostEqual(out['lim_sigma_e_XENONnT_rescaled'], 5e-41)
+        out = s['dme_rescaled_results'](counts, {'XENONnT_2026': 1e-40, 'DAMICM': 1e-39, 'DS50': 1e-38}, 3e-40)
+        self.assertEqual(set(out), {'R_DD_e_XENONnT_2026', 'R_DD_e_DAMICM', 'R_DD_e_DS50',
+                                    'lim_sigma_e_XENONnT_2026_rescaled', 'lim_sigma_e_DAMICM_rescaled',
+                                    'lim_sigma_e_DS50_rescaled'})
+        self.assertAlmostEqual(out['R_DD_e_XENONnT_2026'], 6.)
+        self.assertAlmostEqual(out['lim_sigma_e_XENONnT_2026_rescaled'], 5e-41)
         self.assertEqual((out['R_DD_e_DAMICM'], out['lim_sigma_e_DAMICM_rescaled']), (-1., -1.))
         self.assertEqual((out['R_DD_e_DS50'], out['lim_sigma_e_DS50_rescaled']), (0., -2.))
         # no published limit at the mass: -1
-        out = s['dme_rescaled_results'](counts, {'XENONnT': -1, 'DAMICM': -1, 'DS50': -1}, 3e-40)
-        self.assertEqual(out['R_DD_e_XENONnT'], -1.)
+        out = s['dme_rescaled_results'](counts, {'XENONnT_2026': -1, 'DAMICM': -1, 'DS50': -1}, 3e-40)
+        self.assertEqual(out['R_DD_e_XENONnT_2026'], -1.)
+        # the DM-electron limit of the S2-only paper is XENONnT (2026): its RAPIDD reference and report label
+        self.assertEqual(s['DME_EXPERIMENTS']['XENONnT_2026'], ('XENONnT_2026', 'XENONnT_2026_e', 'Xe'))
 
     def test_s2_ratios(self):
         """R_DD_e_XENON10 = max over the bins of s/mu_up, R_DD_e_XENON1T = s/s_up: sigma_e / R is the equivalent
@@ -313,8 +377,9 @@ class ReferenceTests(unittest.TestCase):
 
     def test_dme_counts_and_the_real_xenonnt_chain(self):
         """dme_counts: N_model of each reference from the model rates (at rho = 0.3), None without the rate of the
-        target; with a heavy-mediator model and the default halo R_DD_e_XENONnT sigma_lim / sigma_e is the response
-        ratio Catena2019 / Essig2017 of column 3 of XENONnT_DMe_SI_RAPIDD_FF.dat (within its accuracy), not 1"""
+        target; with a heavy-mediator model and the default halo R_DD_e_XENONnT_2026 sigma_lim / sigma_e is the
+        response ratio Catena2019 / Essig2017 of column 3 of XENONnT_2026_DMe_SI_RAPIDD_FF.dat (within its accuracy),
+        not 1"""
         import types, warnings
         self.rapidd_path()
         import rapidd
@@ -331,28 +396,31 @@ class ReferenceTests(unittest.TestCase):
         rapidd.reset_coefficients()
         h = types.SimpleNamespace(maddm_card={'rhoDM': 0.6}, _dme_model_rates={'Xe': rate})
         counts = s['dme_counts'](h, m)
-        self.assertEqual(list(counts), ['XENONnT', 'DAMICM', 'DS50', 'fog_Xe', 'fog_Si', 'fog_Ar'])
+        self.assertEqual(list(counts), ['XENONnT_2026', 'DAMICM', 'DS50', 'fog_Xe', 'fog_Si', 'fog_Ar'])
         self.assertIsNone(counts['DAMICM']); self.assertIsNone(counts['fog_Ar'])
-        self.assertGreater(counts['fog_Xe']['model'], counts['XENONnT']['model'])
+        self.assertGreater(counts['fog_Xe']['model'], counts['XENONnT_2026']['model'])
         sigma_lim = 1.752352e-41
-        R = s['dme_rescaled_results'](counts, {'XENONnT': sigma_lim, 'DAMICM': -1, 'DS50': -1},
-                                      sigma_e)['R_DD_e_XENONnT']
+        R = s['dme_rescaled_results'](counts, {'XENONnT_2026': sigma_lim, 'DAMICM': -1, 'DS50': -1},
+                                      sigma_e)['R_DD_e_XENONnT_2026']
         col3 = np.loadtxt(refs.ROOT/'vendor'/'RAPIDD_for_DM'/'lib'/'experiments'/'XENONnT'/
-                          'XENONnT_DMe_SI_RAPIDD_FF.dat')[6, 2]
+                          'XENONnT_2026_DMe_SI_RAPIDD_FF.dat')[6, 2]
         self.assertAlmostEqual(R * sigma_lim / sigma_e / col3, 1., delta=0.03)
         self.assertLess(R * sigma_lim / sigma_e, 0.6)
         # rhoDM of the card: N_model is taken back to rho = 0.3
         h.maddm_card['rhoDM'] = 0.3
-        self.assertAlmostEqual(s['dme_counts'](h, m)['XENONnT']['model'] / counts['XENONnT']['model'], 2.)
+        self.assertAlmostEqual(s['dme_counts'](h, m)['XENONnT_2026']['model'] / counts['XENONnT_2026']['model'], 2.)
 
     def test_dme_scan_keys(self):
         import types
         s = self.run_scope('dme_scan_keys')
         keys = s['dme_scan_keys'](types.SimpleNamespace())
-        for key in ('R_DD_e_XENONnT', 'R_DD_e_DAMICM', 'R_DD_e_DS50', 'R_DD_e_XENON10', 'R_DD_e_XENON1T',
-                    'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled', 'lim_sigma_e_DS50_rescaled',
+        for key in ('R_DD_e_XENONnT_2026', 'R_DD_e_DAMICM', 'R_DD_e_DS50', 'R_DD_e_XENON10', 'R_DD_e_XENON1T',
+                    'lim_sigma_e_XENONnT_2026', 'lim_sigma_e_XENONnT_2026_rescaled', 'lim_sigma_e_DS50_rescaled',
                     'R_fog_e_Xe', 'Sigma_e_fog_Si'):
             self.assertIn(key, keys)
+        # the names without the year are gone (old scans: legacy columns of the plotters)
+        for key in ('R_DD_e_XENONnT', 'lim_sigma_e_XENONnT', 'lim_sigma_e_XENONnT_rescaled'):
+            self.assertNotIn(key, keys)
 
     def test_measurement_ratios(self):
         """R_DD_meas_<X> = N_model^LZ / N_ref,X^LZ(sigma_meas,X) of the gaussian DM-nucleon likelihood"""
@@ -377,19 +445,28 @@ class ReferenceTests(unittest.TestCase):
         h = types.SimpleNamespace(xlzd_exposure=lambda: '200ty', save_MadDM_card=lambda **k: None)
         h.dd_experiments = types.MethodType(s['dd_experiments'], h)
         keys = s['dd_scan_keys'](h)
-        self.assertEqual(keys, ['R_DD_LZ', 'DD_LZ_limit_code', 'R_DD_PICO', 'R_DD_XLZD', 'DD_XLZD_limit_code',
+        self.assertEqual(keys, ['R_DD_LZ', 'DD_LZ_limit_code', 'R_DD_PICO',
+                                'R_DD_XENONnT_2025', 'DD_XENONnT_2025_limit_code',
+                                'R_DD_XENONnT_2026', 'DD_XENONnT_2026_limit_code',
+                                'R_DD_XLZD', 'DD_XLZD_limit_code',
                                 'DD_LZ_SI_fraction', 'R_fog_Xe',
                                 'lim_sigmaN_SI_p_LZ', 'lim_sigmaN_SI_n_LZ', 'lim_sigmaN_SD_p_LZ', 'lim_sigmaN_SD_n_LZ',
-                                'lim_sigmaN_SD_p_PICO', 'lim_sigmaN_SI_p_XLZD', 'lim_sigmaN_SI_n_XLZD',
+                                'lim_sigmaN_SD_p_PICO',
+                                'lim_sigmaN_SI_p_XENONnT_2025', 'lim_sigmaN_SI_n_XENONnT_2025',
+                                'lim_sigmaN_SD_n_XENONnT_2025',
+                                'lim_sigmaN_SI_p_XENONnT_2026', 'lim_sigmaN_SI_n_XENONnT_2026',
+                                'lim_sigmaN_SD_n_XENONnT_2026',
+                                'lim_sigmaN_SI_p_XLZD', 'lim_sigmaN_SI_n_XLZD',
                                 'lim_sigmaN_SD_p_XLZD', 'lim_sigmaN_SD_n_XLZD',
                                 'SigmaN_fog_SI', 'SigmaN_fog_SD_p', 'SigmaN_fog_SD_n'])
         self.assertFalse([n for _, n in s['SCAN_COLUMN_NOTES'] if 'curve' in n])
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp)/'scan.txt')
-            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT'] + keys, header=True)
+            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT_2026'] + keys, header=True)
             text = Path(path).read_text()
         self.assertIn('# [04] : R_DD_LZ', text)
         self.assertIn('limit_code: published limit used for R_DD_<experiment>: 1 SI, 2 SD_n, 3 SD_p', text)
+        self.assertIn('R_DD_XENONnT_2025, R_DD_XENONnT_2026 use the SI or SD_n limit', text)
         for name in ('DD_LZ_SI_fraction:', 'R_fog_Xe:', 'lim_sigma_e_<experiment>:', 'lim_sigmaN_<X>_<experiment>:',
                      'SigmaN_fog_<X>:'):
             self.assertIn('# ' + name, text)
@@ -400,7 +477,7 @@ class ReferenceTests(unittest.TestCase):
         # DM-electron columns: their own notes (N_model/N_ref), not the DM-nucleon R_DD_ note nor the old conventions
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp)/'scan.txt')
-            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT_rescaled', 'R_DD_e_XENONnT',
+            s['write_scan_output'](h, path, ['run', 'sigma_e', 'lim_sigma_e_XENONnT_2026_rescaled', 'R_DD_e_XENONnT_2026',
                                              'R_DD_e_XENON10', 'Sigma_e_fog_Xe', 'R_fog_e_Xe'], header=True)
             text = Path(path).read_text()
         self.assertNotIn('# R_DD_<experiment>:', text)
@@ -420,27 +497,34 @@ class ReferenceTests(unittest.TestCase):
         res = {'sigmaN_SI_p': 1e-46, 'sigmaN_SI_n': 0., 'sigmaN_SD_p': 1e-40, 'sigmaN_SD_n': 1e-41,
                'R_DD_LZ': 0.4, 'DD_LZ_limit': 'SI', 'R_DD_PICO': 0.03, 'DD_PICO_limit': 'SD_p',
                'R_DD_XLZD': 3.1, 'DD_XLZD_limit': 'SI'}
+        res.update({'R_DD_XENONnT_2025': 2.5, 'DD_XENONnT_2025_limit': 'SD_n', 'R_DD_XENONnT_2026': -1.,
+                    'DD_XENONnT_2026_limit': ''})
         for X in ('SI_p', 'SI_n', 'SD_p', 'SD_n'):
-            for e in ('LZ', 'PICO', 'XLZD'):
+            for e in ('LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026', 'XLZD'):
                 res['lim_sigmaN_%s_resc_%s' % (X, e)] = 1e-45
         h = types.SimpleNamespace(maddm_card={'xlzd_limits': 'off'}, last_results=res)
         for name in ('direct_detection_table', 'xlzd_exposure', 'dd_experiments'):
             setattr(h, name, types.MethodType(s[name], h))
         t = h.direct_detection_table()
-        self.assertEqual([v['exp'] for v in t['verdicts']], ['LZ', 'PICO'])
+        current = ['LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026']
+        self.assertEqual([v['exp'] for v in t['verdicts']], current)
         self.assertEqual(t['verdicts'][0]['R'], 0.4)
         self.assertIn('SI limit', t['verdicts'][0]['label'])
+        self.assertEqual(t['verdicts'][2]['label'], 'XENONnT (2025) (Xe, SD_n limit)')
+        self.assertEqual((t['verdicts'][3]['label'], t['verdicts'][3]['R']), ('XENONnT (2026) (Xe)', -1.))
+        self.assertFalse(any(v['projection'] for v in t['verdicts']))
         self.assertEqual([r['n'] for r in t['rows']], ['SigmaN_SI_p', 'SigmaN_SI_n', 'SigmaN_SD_p', 'SigmaN_SD_n'])
         self.assertEqual(t['rows'][1]['sig'], 0.)
-        self.assertEqual(set(t['rows'][0]['lims']), {'LZ', 'PICO'})
+        self.assertEqual(set(t['rows'][0]['lims']), set(current))
         h.maddm_card['xlzd_limits'] = '200ty'
         t = h.direct_detection_table()
-        self.assertEqual([v['exp'] for v in t['verdicts']], ['LZ', 'PICO', 'XLZD'])
-        self.assertTrue(t['verdicts'][2]['projection'])
-        self.assertEqual(set(t['rows'][3]['lims']), {'LZ', 'PICO', 'XLZD'})
+        self.assertEqual([v['exp'] for v in t['verdicts']], current + ['XLZD'])
+        self.assertTrue(t['verdicts'][-1]['projection'])
+        self.assertEqual(set(t['rows'][3]['lims']), set(current + ['XLZD']))
 
     def test_multinest_direct_nucleon_single_term_from_the_strongest_experiment(self):
-        """half_gauss: one term -0.5 (log10 R_max/width)^2 with R_max = max(R_LZ, R_PICO) (never XLZD), added once
+        """half_gauss: one term -0.5 (log10 R_max/width)^2 with R_max = max(R_LZ, R_PICO, R_XENONnT_2025,
+        R_XENONnT_2026) (never XLZD), added once
         whatever the number of half_gauss DM-nucleon observables, width = smallest enabled; gaussian unchanged"""
         import ast
         import types
@@ -467,6 +551,12 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_LZ=0.5, R_DD_PICO=-1)), 0.)
         self.assertEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_LZ=-1, R_DD_PICO=-1)), 0.)
         self.assertAlmostEqual(mn.direct_nucleon_half_gauss(dict(res, R_DD_PICO=-1)), -0.5*(1/0.2)**2)
+        # a model excluded only by XENONnT (2025) or (2026): R_max is theirs
+        self.assertEqual(scope['Multinest'].DIRECT_NUCLEON_EXPERIMENTS, ('LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026'))
+        light = dict(res, R_DD_LZ=-1, R_DD_PICO=0.01, R_DD_XENONnT_2025=1e3, R_DD_XENONnT_2026=10.)
+        self.assertAlmostEqual(mn.direct_nucleon_half_gauss(light), -0.5*(3/0.2)**2)
+        self.assertAlmostEqual(mn.direct_nucleon_half_gauss(dict(light, R_DD_XENONnT_2025=-1)), -0.5*(1/0.2)**2)
+        self.assertEqual(mn.direct_nucleon_half_gauss(dict(light, R_DD_XENONnT_2025=0.9, R_DD_XENONnT_2026=0.5)), 0.)
         # legacy width keys only
         mn.options['half_gauss_width'] = {'spinSI': 0.01, 'spinSD_p': 0.05, 'spinSD_n': 0.01}
         mn.options['loglikelihood'] = {'directSD_p': 'half_gauss'}
@@ -479,10 +569,10 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(mn.direct_nucleon_loglike('directSD_n', 'user', res), 0.)
         # DM-electron: R_e = sigma_e / strongest limit (rescaled XENONnT / DAMIC-M / DS50, XENON10, XENON1T)
         mn.options['half_gauss_width'] = {'directE': 0.5}
-        res_e = {'sigma_e': 1e-38, 'lim_sigma_e_XENONnT': 1e-42, 'lim_sigma_e_XENONnT_rescaled': -1,
+        res_e = {'sigma_e': 1e-38, 'lim_sigma_e_XENONnT_2026': 1e-42, 'lim_sigma_e_XENONnT_2026_rescaled': -1,
                  'lim_sigma_e_DAMICM_rescaled': 1e-36, 'lim_sigma_e_DS50': 1e-42, 'lim_sigma_e_DS50_rescaled': 1e-39,
                  'lim_sigma_e_XENON10': -1}
-        # published XENONnT and DarkSide-50 (1e-42) never enter: R_e = 1e-38/1e-39 = 10
+        # published XENONnT (2026) and DarkSide-50 (1e-42) never enter: R_e = 1e-38/1e-39 = 10
         self.assertAlmostEqual(mn.direct_electron_loglike('half_gauss', res_e), -0.5*(1/0.5)**2)
         self.assertEqual(mn.direct_electron_loglike('half_gauss', dict(res_e, lim_sigma_e_DS50_rescaled=1e-37)), 0.)
         # -2: no sensitivity in the halo of the card
@@ -505,6 +595,10 @@ class ReferenceTests(unittest.TestCase):
                 return ({'LZ': {'model': 2., 'ref_per_sigma': {'SI': 1e47, 'SD_n': 2e41, 'SD_p': 2e40},
                                 'limits': ('SI', 'SD_n', 'SD_p')},
                          'PICO': {'model': 1., 'ref_per_sigma': {'SD_p': 1e41}, 'limits': ('SD_p',)},
+                         'XENONnT_2025': {'model': 2., 'ref_per_sigma': {'SI': 1e45, 'SD_n': 1e40},
+                                          'limits': ('SI', 'SD_n')},
+                         'XENONnT_2026': {'model': 2., 'ref_per_sigma': {'SI': 1e45, 'SD_n': 1e40},
+                                          'limits': ('SI', 'SD_n')},
                          'fog': {'model': 3., 'ref_per_sigma': {'SI': 1e48, 'SD_n': 1e42, 'SD_p': 1e41}}},
                         {'SI_p': 1e-47, 'SI_n': 1.1e-47, 'SD_p': 1e-42, 'SD_n': 0.})
             h = types.SimpleNamespace(maddm_card={'rhoDM': .6, 'xlzd_limits': '1000ty'},
@@ -530,7 +624,17 @@ class ReferenceTests(unittest.TestCase):
             fog = next(c for c in data['fog'] if c['kind'] == 'SI')
             np.testing.assert_allclose(fog['sigma'], [.5e-40, .5e-44])
             resc = {c['experiment']: c for c in data['rescaled_limits']}
-            self.assertEqual(set(resc), {'LZ', 'PICO', 'XLZD'})
+            self.assertEqual(set(resc), {'LZ', 'PICO', 'XENONnT_2025', 'XENONnT_2026', 'XLZD'})
+            # XENONnT: published limits only inside their tables (no extrapolation), null rescaled limits outside
+            labels_x = {(c['kind'], c['nucleons'], c['label']): c for c in data['limits'] if 'XENONnT' in c['label']}
+            self.assertEqual(set(labels_x), {('SI', 'pn', 'XENONnT (2025)'), ('SD', 'n', 'XENONnT (2025)'),
+                                             ('SI', 'pn', 'XENONnT (2026)'), ('SD', 'n', 'XENONnT (2026)')})
+            self.assertEqual(labels_x[('SI', 'pn', 'XENONnT (2026)')]['mass'][-1], 8.)
+            self.assertEqual(labels_x[('SD', 'n', 'XENONnT (2025)')]['table_max'], 12.)
+            x26 = resc['XENONnT_2026']
+            self.assertTrue(all(v is None for m, v in zip(x26['mass'], x26['sigma']['SI_p']) if m > 8.))
+            self.assertTrue(any(v is not None for v in x26['sigma']['SI_p']))
+            self.assertIn('XENONnT (2025) and (2026), which have no limit outside', ' '.join(data['notes']))
             lz = resc['LZ']
             self.assertLessEqual(len(lz['mass']), 25)
             self.assertAlmostEqual(lz['mass'][-1], 500.)
@@ -811,13 +915,14 @@ class DirectReportTests(unittest.TestCase):
     """Direct detection on screen and in MadDM_results.txt: Model (Thermal) = xsi * Model (All DM) columns only for
     0 < xsi < 1, verdicts next to each value, neutrino fog of both kinds with their ratios per column."""
     NAMES = ('direct_detection_table', 'dd_verdict', 'dd_limit_text', 'dd_fog_screen', 'dd_fog_file',
-             '_log_recoil_files', 'xlzd_exposure', 'dd_experiments')
+             '_log_recoil_files', 'xlzd_exposure', 'dd_experiments', 'dd_screen_verdicts', 'dd_screen_name',
+             'dd_mass_range')
 
     def harness(self, directory, xsi):
         import ast
         from test_sigmav_channel_limits import ENV, Harness, RUN, SOURCE, TREE
         for node in TREE.body:
-            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_EXPERIMENTS', 'DD_MODEL_KEYS', '__dme_', 'DME_'))
+            if isinstance(node, ast.Assign) and any(getattr(t, 'id', '').startswith(('DD_EXPERIMENTS', 'DD_MODEL_KEYS', 'DD_SCREEN', '__dme_', 'DME_'))
                                                     for t in node.targets):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
         for node in RUN.body:
@@ -833,7 +938,7 @@ class DirectReportTests(unittest.TestCase):
                    R_DD_LZ=7.82e5, DD_LZ_limit='SI', R_DD_PICO=600., DD_PICO_limit='SD_p', DD_LZ_SI_fraction=1.,
                    R_fog_Xe=1.17e7, SigmaN_fog_SI=4.33e-48, SigmaN_fog_SD_p=1.95e-40, SigmaN_fog_SD_n=1.06e-42,
                    DD_reference_warnings=[], dd_light_mediator_warning=0, dd_e_light_mediator_warning=0,
-                   sigma_e=2.02e-48, lim_sigma_e_XENONnT=1.54e-41, lim_sigma_e_XENONnT_rescaled=3.01e-41,
+                   sigma_e=2.02e-48, lim_sigma_e_XENONnT_2026=1.54e-41, lim_sigma_e_XENONnT_2026_rescaled=3.01e-41,
                    lim_sigma_e_DAMICM=1.59e-37, lim_sigma_e_DAMICM_rescaled=2.02e-37, lim_sigma_e_DS50=-1,
                    lim_sigma_e_DS50_rescaled=-2, lim_sigma_e_XENON10=4.73e-38, lim_sigma_e_XENON1T=3.04e-40,
                    pvalue_Xenon10=.5, pvalue_Xenon10_thermal=.8, pvalue_Xenon1T=.4, pvalue_Xenon1T_thermal=.7,
@@ -882,10 +987,11 @@ class DirectReportTests(unittest.TestCase):
         header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'Upper limit' in l)
         rows = [l for l in screen if l.lstrip().startswith('Sigma_e_')]
         self.assertEqual([r.split()[0] for r in rows if '=' not in r],
-                         ['Sigma_e_XENONnT', 'Sigma_e_XENONnT', 'Sigma_e_DAMIC-M', 'Sigma_e_DAMIC-M',
+                         ['Sigma_e_XENONnT_2026', 'Sigma_e_XENONnT_2026', 'Sigma_e_DAMIC-M', 'Sigma_e_DAMIC-M',
                           'Sigma_e_DarkSide-50', 'Sigma_e_DarkSide-50', 'Sigma_e_XENON10', 'Sigma_e_XENON1T'])
         self.assertTrue(all(len(r) == len(header) for r in rows if '=' not in r))
-        self.assertEqual(rows[0].split(), ['Sigma_e_XENONnT', '6.26e-49', 'ALLOWED', '2.02e-48', 'ALLOWED', '1.54e-41'])
+        self.assertEqual(rows[0].split(), ['Sigma_e_XENONnT_2026', '6.26e-49', 'ALLOWED', '2.02e-48', 'ALLOWED',
+                                           '1.54e-41'])
         self.assertEqual(rows[4].split()[-5:], ['2.02e-48', 'NO', 'LIMIT', 'no', 'limit'])
         self.assertTrue(rows[5].endswith('no limit'))
         self.assertEqual(strip(next(l for l in screen if l.lstrip().startswith('R_fog_e_Ar'))).split(),
@@ -903,13 +1009,22 @@ class DirectReportTests(unittest.TestCase):
         self.assertIn('# Thermal = xsi * All DM, with xsi = Omega/Omega_Planck = 3.10e-01.', text)
         self.assertIn('R_DD_LZ                       = [2.42e+05, 7.82e+05] # LZ 2024 (Xe, SI limit)\n', text)
         self.assertNotIn('EXCLUDED', text)
-        self.assertIn('# [Model (Thermal), Model (All DM), LZ 2024 ul, PICO-60 ul]', text)
-        self.assertIn('SigmaN_SD_p                   = [0.00e+00, 0.00e+00, -2.00e+00, -2.00e+00]', text)
+        # MadDM_results.txt: always all the experiments; screen: XENONnT only inside the mass range of its limits
+        self.assertIn('# [Model (Thermal), Model (All DM), LZ 2024 ul, PICO-60 ul, XENONnT (2025) ul, XENONnT (2026) ul]',
+                      text)
+        self.assertIn('R_DD_XENONnT_2025             = [-1.00e+00, -1.00e+00] # XENONnT (2025) (Xe)\n', text)
+        self.assertIn('SigmaN_SI_p                   = [1.59e-41, 5.13e-41, 6.56e-47, 8.55e-44, -1.00e+00, -1.00e+00]',
+                      text)
+        self.assertNotIn('XENONnT 2025 ul', joined)
+        self.assertIn('  XENONnT 2025, XENONnT 2026: not shown, no limit at this DM mass (limits at 3 - 12, 3 - 8 GeV; '
+                      'see MadDM_results.txt).', screen)
+        self.assertIn('SigmaN_SD_p                   = [0.00e+00, 0.00e+00, -2.00e+00, -2.00e+00, -1.00e+00, -1.00e+00]',
+                      text)
         self.assertIn('SigmaN_fog_SI                 = 4.33e-48', text)
         self.assertIn('R_fog_Xe                      = [3.63e+06, 1.17e+07]', text)
         self.assertIn('# Light-mediator check:', text)
         self.assertIn('# Direct Detection - Electron Recoil', text)
-        self.assertIn('Sigma_e_XENONnT_resc          = [6.26e-49, 2.02e-48, 3.01e-41]  # (*)', text)  # aligned marks
+        self.assertIn('Sigma_e_XENONnT_2026_resc     = [6.26e-49, 2.02e-48, 3.01e-41]  # (*)', text)  # aligned marks
         self.assertIn('Sigma_e_DarkSide-50_resc      = [6.26e-49, 2.02e-48, -2.00e+00] # (*)', text)
         self.assertIn('Xenon10_pvalue                = [8.00e-01, 5.00e-01]', text)
         self.assertIn('Xenon1T_pvalue                = [7.00e-01, 4.00e-01]', text)
@@ -917,6 +1032,32 @@ class DirectReportTests(unittest.TestCase):
         self.assertIn('R_fog_e_Si                    = [1.84e-04, 5.94e-04]', text)
         self.assertIn('# WARNING: DM mass outside the Sigma_e_fog_Ar table; no extrapolation.', text)
         self.assertNotIn('neutrino_fog', text)
+
+    def test_xenonnt_columns_inside_their_mass_range(self):
+        """with a XENONnT limit at the DM mass its columns are shown, as wide as their headings and without
+        parentheses, the R_DD values under them; the hidden-experiment note lists only the others"""
+        with tempfile.TemporaryDirectory() as directory:
+            h = self.harness(directory, 1.)
+            res = h.last_results
+            res.update(R_DD_XENONnT_2025=0.905, DD_XENONnT_2025_limit='SI', R_DD_XENONnT_2026=-1.,
+                       lim_sigmaN_SI_p_XENONnT_2025=2.53e-45, lim_sigmaN_SI_n_XENONnT_2025=2.53e-45,
+                       lim_sigmaN_SD_n_XENONnT_2025=3.84e-40)
+            for X in ('SI_p', 'SI_n', 'SD_p', 'SD_n'):
+                res['lim_sigmaN_%s_resc_XENONnT_2025' % X] = 5.67e-41 if X.startswith('SI') else -2.
+            with self.assertLogs('sigmav_test', level='INFO') as logs:
+                h.print_results()
+        screen = [r.getMessage() for r in logs.records]
+        header = next(l for l in screen if l.startswith('Cross section [cm^2]') and 'LZ 2024 ul' in l)
+        self.assertTrue(header.endswith('LZ 2024 ul   PICO-60 ul  XENONnT 2025 ul'))
+        row = next(l for l in screen if l.lstrip().startswith('SigmaN_SI_p'))
+        self.assertEqual(row.split()[-3:], ['6.56e-47', '8.55e-44', '5.67e-41'])
+        self.assertEqual(len(header), len(row))
+        r_head = next(l for l in screen if l.rstrip().endswith('XENONnT 2025') and 'ul' not in l)
+        r_row = next(l for l in screen if l.startswith('R_DD = expected signal'))
+        self.assertEqual(r_row.split()[-1], '9.05e-01')
+        self.assertEqual(len(r_head), len(r_row))
+        self.assertIn('  XENONnT 2026: not shown, no limit at this DM mass (limits at 3 - 8 GeV; see MadDM_results.txt).',
+                      screen)
 
     def test_all_dm_has_no_thermal_column(self):
         for xsi in (1., 1.7):
@@ -926,7 +1067,7 @@ class DirectReportTests(unittest.TestCase):
             self.assertEqual(next(l for l in screen if l.lstrip().startswith('SigmaN_SI_n')).split(),
                              ['SigmaN_SI_n', '5.14e-41', 'EXCLUDED', '6.56e-47', '8.55e-44'])
             self.assertEqual([l for l in screen if l.lstrip().startswith('Sigma_e_XENONnT')][0].split(),
-                             ['Sigma_e_XENONnT', '2.02e-48', 'ALLOWED', '1.54e-41'])
+                             ['Sigma_e_XENONnT_2026', '2.02e-48', 'ALLOWED', '1.54e-41'])
             self.assertEqual(next(l for l in screen if l.startswith('R_DD = expected signal')).split()[-2:],
                              ['7.82e+05', '6.00e+02'])
             self.assertIn('# Assuming All DM.', text)
