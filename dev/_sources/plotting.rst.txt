@@ -34,8 +34,8 @@ With Matplotlib installed, MadDM plots available source yields and
 direct-detection rates (``dRdE_nucleon.pdf`` and ``dRdE_electron.pdf``,
 one curve per target). With ``direct_nucleon``, ``DD_limits.pdf``
 shows the four cross sections of the run (SI and SD, proton and
-neutron, one panel each) against the limits of LZ, PICO-60 and the XLZD
-projection (``xlzd_limits = 200ty`` or ``1000ty``, off by default)
+neutron, one panel each) against the limits of LZ, PICO-60, XENONnT (2025),
+XENONnT (2026) and the XLZD projection (``xlzd_limits = 200ty`` or ``1000ty``, off by default)
 rescaled to the model (:math:`\sigma_X/R`, :math:`R = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})`,
 on a mass grid up to 10 times the DM mass, with the couplings of the
 point held fixed) and the xenon neutrino fog rescaled in the same way,
@@ -74,7 +74,7 @@ kept so users can retain local edits:
 the GCE best fit, theoretical rates and branching fractions, nuclear
 and electron-recoil cross sections and bounds, relic density, freeze-out
 rates, and antideuteron counts. For nuclear recoils it plots the ratios
-``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XLZD`` and ``R_fog_Xe`` against the
+``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XENONnT_2025``, ``R_DD_XENONnT_2026``, ``R_DD_XLZD`` and ``R_fog_Xe`` against the
 exclusion threshold :math:`R=1`, the four cross sections of the
 model, and the cross sections against the limits rescaled to the model,
 :math:`\sigma_X/R` (``dd_comparison``); scan tables written before the
@@ -86,7 +86,8 @@ scan. Missing observables are omitted.
 ``plot_coupling_mass.py`` combines available direct-detection,
 indirect-detection and relic-density information on a mass versus
 coupling plot (nuclear recoils: the coupling at which each ratio
-``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XLZD``, ``R_fog_Xe`` reaches 1,
+``R_DD_LZ``, ``R_DD_PICO``, ``R_DD_XENONnT_2025``, ``R_DD_XENONnT_2026``, ``R_DD_XLZD``, ``R_fog_Xe`` reaches 1;
+XLZD and the fog are not in the envelope,
 :math:`g_{\rm lim}=g_{\rm scan}R^{-1/p}`). For each observable :math:`O\propto g^p`, it projects
 the limit from the scan point using
 :math:`g_{\rm lim}=g_{\rm scan}[O_{\rm lim}/O_{\rm scan}]^{1/p}`.
@@ -117,16 +118,18 @@ If repeated rows remain within a slice, they are shown as points.
 The plots use base-ten logarithmic axes and vector PDF output.
 Uncomputed or out-of-range negative sentinels, zeros and NaNs are not
 plotted as positive constraints. The electron legend distinguishes the
-published XENONnT, DAMIC-M and DarkSide-50 limits, the same limits rescaled to the
+published XENONnT (2026), DAMIC-M and DarkSide-50 limits, the same limits rescaled to the
 model (":math:`\bar\sigma_e/R_{\rm DD,e}`", with :math:`R_{\rm DD,e} = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})`:
 the rates of the model with the halo of the card over the signal of the reference model of each
 collaboration), XENON10 and XENON1T.
-The published and rescaled conventions of XENONnT, DAMIC-M and DarkSide-50 do not
+The published and rescaled conventions of XENONnT (2026), DAMIC-M and DarkSide-50 do not
 both enter the coupling envelope: the rescaled ones are used by default, the published
-ones with ``--electron-limit-column lim_sigma_e_XENONnT``. At the masses where the
+ones with ``--electron-limit-column lim_sigma_e_XENONnT_2026``. At the masses where the
 selected convention has no limit (-1, e.g. no silicon rate of the model) the other one is used.
 Scans written before the DM-electron limits were named after their experiment
-(``lim_sigma_e``, ``lim_sigma_e_rescaled``, ``lim_sigma_e_Xenon10``, ``lim_sigma_e_Xenon1T``) are still read.
+(``lim_sigma_e``, ``lim_sigma_e_rescaled``, ``lim_sigma_e_Xenon10``, ``lim_sigma_e_Xenon1T``), or with the XENONnT
+limit without the year of the paper (``lim_sigma_e_XENONnT``, ``lim_sigma_e_XENONnT_rescaled``, ``R_DD_e_XENONnT``),
+are still read.
 A relic-only scan without a freeze-out rate uses the approximate inverse
 abundance scaling instead, marked in the coupling metadata.
 

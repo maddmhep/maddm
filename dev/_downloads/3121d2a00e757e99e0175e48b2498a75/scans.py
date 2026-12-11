@@ -59,17 +59,18 @@ parameter to the innermost (last).
 
 You will find the results of the scan in ``SCAN_example/output/scan_run_01.txt``. In this example, this file will contain,
 for each value of the dark matter mass and coupling you scanned, the reference DM-electron cross section ``sigma_e``, the limits
-named after their experiment: XENONnT ``lim_sigma_e_XENONnT`` (published) and ``lim_sigma_e_XENONnT_rescaled`` (rescaled to the
+named after their experiment: XENONnT (2026) ``lim_sigma_e_XENONnT_2026`` (published) and ``lim_sigma_e_XENONnT_2026_rescaled`` (rescaled to the
 model), DAMIC-M ``lim_sigma_e_DAMICM`` and ``lim_sigma_e_DAMICM_rescaled``, DarkSide-50 ``lim_sigma_e_DS50`` and ``lim_sigma_e_DS50_rescaled`` (-1 outside their mass range), with the ratios
-``R_DD_e_XENONnT``, ``R_DD_e_DAMICM``, ``R_DD_e_DS50`` of the expected signal of the model (halo of the card) to the signal of the
+``R_DD_e_XENONnT_2026``, ``R_DD_e_DAMICM``, ``R_DD_e_DS50`` of the expected signal of the model (halo of the card) to the signal of the
 reference model of the collaboration at the limit (the rescaled limits are ``sigma_e`` / R), the XENON10 and XENON1T limits
 , p-values and ratios ``lim_sigma_e_XENON10``, ``pvalue_Xenon10``, ``R_DD_e_XENON10``, ``lim_sigma_e_XENON1T``, ``pvalue_Xenon1T``,
 ``R_DD_e_XENON1T`` (the only tests computed
 from the recoil spectrum of the model), and the light-mediator flag ``dd_e_light_mediator_warning`` (0 if the contact
 approximation holds at that point). For DM-nucleon scattering (``direct_nucleon``) the file contains the cross sections
-``sigmaN_SI_p``, ``sigmaN_SI_n``, ``sigmaN_SD_p``, ``sigmaN_SD_n``, one ratio per experiment ``R_DD_LZ``, ``R_DD_PICO`` (model
-signal over the signal at the limit: excluded if > 1; ``R_DD_XLZD`` with ``xlzd_limits``) with the limit each one uses
-(``DD_LZ_limit_code``: 1 SI, 2 SD-n, 3 SD-p; PICO-60 always SD-p), the published limits ``lim_sigmaN_<X>_<experiment>``, the fraction of the LZ signal from the SI couplings
+``sigmaN_SI_p``, ``sigmaN_SI_n``, ``sigmaN_SD_p``, ``sigmaN_SD_n``, one ratio per experiment ``R_DD_LZ``, ``R_DD_PICO``,
+``R_DD_XENONnT_2025``, ``R_DD_XENONnT_2026`` (model signal over the signal at the limit: excluded if > 1; -1 outside the
+3 - 12 and 3 - 8 GeV of the two XENONnT limits; ``R_DD_XLZD`` with ``xlzd_limits``) with the limit each one uses
+(``DD_<experiment>_limit_code``: 1 SI, 2 SD-n, 3 SD-p; PICO-60 always SD-p), the published limits ``lim_sigmaN_<X>_<experiment>``, the fraction of the LZ signal from the SI couplings
 ``DD_LZ_SI_fraction``, the ratio to the xenon neutrino fog ``R_fog_Xe`` (below the fog if < 1) and the flag
 ``dd_light_mediator_warning``. The limit on each cross section is ``sigmaN_X / R_DD_<experiment>``. The header of the file
 explains these columns.

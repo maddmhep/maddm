@@ -154,19 +154,20 @@ Once you are all set, press Enter to launch the process. The results will be dis
     INFO: No contribution from processes: xxdxxdb_y1y1, xxdxxdb_vevex, xxdxxdb_vmvmx, xxdxxdb_vtvtx, xxdxxdb_ttx, xxdxxdb_emep, xxdxxdb_mummup, xxdxxdb_tamtap 
     INFO: 
     ****** Direct detection (DM-nucleon):
-    INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul
-    INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44
-    INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.57e-47     8.57e-44
-    INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a
-    INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a
+    INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul  XENONnT 2025 ul
+    INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44         1.46e-46
+    INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.58e-47     8.57e-44         1.47e-46
+    INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a              n/a
+    INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a              n/a
     INFO:
-    INFO:                                                      LZ 2024      PICO-60
-    INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02
+    INFO:                                                      LZ 2024      PICO-60     XENONnT 2025
+    INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02         3.50e+05
     INFO:
     INFO:   ul: published 90% CL limits rescaled to the model:
     INFO:     - a model is excluded if R_DD > 1 for at least one experiment
     INFO:     - n/a = cross section is 0;
     INFO:     - no limit = mass outside the limit table or no reference signal.
+    INFO:   XENONnT 2026: not shown, no limit at this DM mass (limits at 3 - 8 GeV; see MadDM_results.txt).
     INFO:
     INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit.
     INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/NeutrinoFog
@@ -201,7 +202,8 @@ Once you are all set, press Enter to launch the process. The results will be dis
 For DM-nucleon scattering MadDM gives one verdict per experiment, from the ratio R of the expected signal of the model to the
 signal at the published limit (excluded if R > 1), and shows the four cross sections of the model with the limits rescaled to the
 model (sigma / R; see the direct detection tutorial). This model has only a vector (SI) coupling: its SD cross sections are zero
-(``n/a``), and PICO-60 excludes it through its SI signal on fluorine.
+(``n/a``), and PICO-60 excludes it through its SI signal on fluorine. At 10 GeV XENONnT (2025) has a limit and is shown;
+XENONnT (2026) (3 - 8 GeV) is not shown on screen, but is written in ``MadDM_results.txt``.
 
 The results will be stored in the ``MadDM_results.txt`` file located in the process folder (in this case ``DMspin1/output/run_01/MadDM_results.txt``).
 In the process folder, you will also find additional files produced by the different MadDM modules. See the tutorials for those modules for additional details.

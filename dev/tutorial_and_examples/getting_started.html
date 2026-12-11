@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=3ee1c6c6" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
@@ -36,10 +36,10 @@
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../_static/documentation_options.js?v=3eb8911e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
@@ -47,7 +47,7 @@
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'tutorial_and_examples/getting_started';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://maddmhep.github.io/maddm/dev/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -592,19 +592,20 @@ INFO: xxdxxdb_bbx         : 19.69 %
 INFO: No contribution from processes: xxdxxdb_y1y1, xxdxxdb_vevex, xxdxxdb_vmvmx, xxdxxdb_vtvtx, xxdxxdb_ttx, xxdxxdb_emep, xxdxxdb_mummup, xxdxxdb_tamtap
 INFO:
 ****** Direct detection (DM-nucleon):
-INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul
-INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44
-INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.57e-47     8.57e-44
-INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a
-INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a
+INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul  XENONnT 2025 ul
+INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44         1.46e-46
+INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.58e-47     8.57e-44         1.47e-46
+INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a              n/a
+INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a              n/a
 INFO:
-INFO:                                                      LZ 2024      PICO-60
-INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02
+INFO:                                                      LZ 2024      PICO-60     XENONnT 2025
+INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02         3.50e+05
 INFO:
 INFO:   ul: published 90% CL limits rescaled to the model:
 INFO:     - a model is excluded if R_DD &gt; 1 for at least one experiment
 INFO:     - n/a = cross section is 0;
 INFO:     - no limit = mass outside the limit table or no reference signal.
+INFO:   XENONnT 2026: not shown, no limit at this DM mass (limits at 3 - 8 GeV; see MadDM_results.txt).
 INFO:
 INFO: Neutrino fog (xenon): reference boundary, NOT an exclusion limit.
 INFO:   Sigma_fog [cm^2] taken from https://github.com/cajohare/NeutrinoFog
@@ -640,7 +641,8 @@ INFO: Results written in: /root/DMspin1/output/run_01/MadDM_results.txt
 <p>For DM-nucleon scattering MadDM gives one verdict per experiment, from the ratio R of the expected signal of the model to the
 signal at the published limit (excluded if R &gt; 1), and shows the four cross sections of the model with the limits rescaled to the
 model (sigma / R; see the direct detection tutorial). This model has only a vector (SI) coupling: its SD cross sections are zero
-(<code class="docutils literal notranslate"><span class="pre">n/a</span></code>), and PICO-60 excludes it through its SI signal on fluorine.</p>
+(<code class="docutils literal notranslate"><span class="pre">n/a</span></code>), and PICO-60 excludes it through its SI signal on fluorine. At 10 GeV XENONnT (2025) has a limit and is shown;
+XENONnT (2026) (3 - 8 GeV) is not shown on screen, but is written in <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code>.</p>
 <p>The results will be stored in the <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code> file located in the process folder (in this case <code class="docutils literal notranslate"><span class="pre">DMspin1/output/run_01/MadDM_results.txt</span></code>).
 In the process folder, you will also find additional files produced by the different MadDM modules. See the tutorials for those modules for additional details.</p>
 </section>
@@ -780,8 +782,8 @@ offers to install them when a process first needs them.</p>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -814,7 +816,7 @@ offers to install them when a process first needs them.</p>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

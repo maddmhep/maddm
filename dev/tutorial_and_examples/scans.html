@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=3ee1c6c6" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
@@ -36,10 +36,10 @@
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../_static/documentation_options.js?v=3eb8911e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
@@ -47,7 +47,7 @@
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'tutorial_and_examples/scans';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://maddmhep.github.io/maddm/dev/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -527,17 +527,18 @@ Once all values of that parameter are exhausted, it steps the second-to-last par
 parameter to the innermost (last).</p>
 <p>You will find the results of the scan in <code class="docutils literal notranslate"><span class="pre">SCAN_example/output/scan_run_01.txt</span></code>. In this example, this file will contain,
 for each value of the dark matter mass and coupling you scanned, the reference DM-electron cross section <code class="docutils literal notranslate"><span class="pre">sigma_e</span></code>, the limits
-named after their experiment: XENONnT <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT</span></code> (published) and <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT_rescaled</span></code> (rescaled to the
+named after their experiment: XENONnT (2026) <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT_2026</span></code> (published) and <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT_2026_rescaled</span></code> (rescaled to the
 model), DAMIC-M <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_DAMICM</span></code> and <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_DAMICM_rescaled</span></code>, DarkSide-50 <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_DS50</span></code> and <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_DS50_rescaled</span></code> (-1 outside their mass range), with the ratios
-<code class="docutils literal notranslate"><span class="pre">R_DD_e_XENONnT</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_DAMICM</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_DS50</span></code> of the expected signal of the model (halo of the card) to the signal of the
+<code class="docutils literal notranslate"><span class="pre">R_DD_e_XENONnT_2026</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_DAMICM</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_DS50</span></code> of the expected signal of the model (halo of the card) to the signal of the
 reference model of the collaboration at the limit (the rescaled limits are <code class="docutils literal notranslate"><span class="pre">sigma_e</span></code> / R), the XENON10 and XENON1T limits
 , p-values and ratios <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENON10</span></code>, <code class="docutils literal notranslate"><span class="pre">pvalue_Xenon10</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_XENON10</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENON1T</span></code>, <code class="docutils literal notranslate"><span class="pre">pvalue_Xenon1T</span></code>,
 <code class="docutils literal notranslate"><span class="pre">R_DD_e_XENON1T</span></code> (the only tests computed
 from the recoil spectrum of the model), and the light-mediator flag <code class="docutils literal notranslate"><span class="pre">dd_e_light_mediator_warning</span></code> (0 if the contact
 approximation holds at that point). For DM-nucleon scattering (<code class="docutils literal notranslate"><span class="pre">direct_nucleon</span></code>) the file contains the cross sections
-<code class="docutils literal notranslate"><span class="pre">sigmaN_SI_p</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SI_n</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SD_p</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SD_n</span></code>, one ratio per experiment <code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code> (model
-signal over the signal at the limit: excluded if &gt; 1; <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code> with <code class="docutils literal notranslate"><span class="pre">xlzd_limits</span></code>) with the limit each one uses
-(<code class="docutils literal notranslate"><span class="pre">DD_LZ_limit_code</span></code>: 1 SI, 2 SD-n, 3 SD-p; PICO-60 always SD-p), the published limits <code class="docutils literal notranslate"><span class="pre">lim_sigmaN_&lt;X&gt;_&lt;experiment&gt;</span></code>, the fraction of the LZ signal from the SI couplings
+<code class="docutils literal notranslate"><span class="pre">sigmaN_SI_p</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SI_n</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SD_p</span></code>, <code class="docutils literal notranslate"><span class="pre">sigmaN_SD_n</span></code>, one ratio per experiment <code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>,
+<code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2025</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2026</span></code> (model signal over the signal at the limit: excluded if &gt; 1; -1 outside the
+3 - 12 and 3 - 8 GeV of the two XENONnT limits; <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code> with <code class="docutils literal notranslate"><span class="pre">xlzd_limits</span></code>) with the limit each one uses
+(<code class="docutils literal notranslate"><span class="pre">DD_&lt;experiment&gt;_limit_code</span></code>: 1 SI, 2 SD-n, 3 SD-p; PICO-60 always SD-p), the published limits <code class="docutils literal notranslate"><span class="pre">lim_sigmaN_&lt;X&gt;_&lt;experiment&gt;</span></code>, the fraction of the LZ signal from the SI couplings
 <code class="docutils literal notranslate"><span class="pre">DD_LZ_SI_fraction</span></code>, the ratio to the xenon neutrino fog <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> (below the fog if &lt; 1) and the flag
 <code class="docutils literal notranslate"><span class="pre">dd_light_mediator_warning</span></code>. The limit on each cross section is <code class="docutils literal notranslate"><span class="pre">sigmaN_X</span> <span class="pre">/</span> <span class="pre">R_DD_&lt;experiment&gt;</span></code>. The header of the file
 explains these columns.</p>
@@ -662,8 +663,8 @@ explains these columns.</p>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -696,7 +697,7 @@ explains these columns.</p>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

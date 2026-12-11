@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=3ee1c6c6" />
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
@@ -36,10 +36,10 @@
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="_static/documentation_options.js?v=3eb8911e"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
@@ -48,7 +48,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'plotting';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://maddmhep.github.io/maddm/dev/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -496,8 +496,8 @@ that were produced.</p>
 direct-detection rates (<code class="docutils literal notranslate"><span class="pre">dRdE_nucleon.pdf</span></code> and <code class="docutils literal notranslate"><span class="pre">dRdE_electron.pdf</span></code>,
 one curve per target). With <code class="docutils literal notranslate"><span class="pre">direct_nucleon</span></code>, <code class="docutils literal notranslate"><span class="pre">DD_limits.pdf</span></code>
 shows the four cross sections of the run (SI and SD, proton and
-neutron, one panel each) against the limits of LZ, PICO-60 and the XLZD
-projection (<code class="docutils literal notranslate"><span class="pre">xlzd_limits</span> <span class="pre">=</span> <span class="pre">200ty</span></code> or <code class="docutils literal notranslate"><span class="pre">1000ty</span></code>, off by default)
+neutron, one panel each) against the limits of LZ, PICO-60, XENONnT (2025),
+XENONnT (2026) and the XLZD projection (<code class="docutils literal notranslate"><span class="pre">xlzd_limits</span> <span class="pre">=</span> <span class="pre">200ty</span></code> or <code class="docutils literal notranslate"><span class="pre">1000ty</span></code>, off by default)
 rescaled to the model (<span class="math notranslate nohighlight">\(\sigma_X/R\)</span>, <span class="math notranslate nohighlight">\(R = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})\)</span>,
 on a mass grid up to 10 times the DM mass, with the couplings of the
 point held fixed) and the xenon neutrino fog rescaled in the same way,
@@ -531,7 +531,7 @@ python<span class="w"> </span>plot_coupling_mass.py<span class="w"> </span>--hel
 the GCE best fit, theoretical rates and branching fractions, nuclear
 and electron-recoil cross sections and bounds, relic density, freeze-out
 rates, and antideuteron counts. For nuclear recoils it plots the ratios
-<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code> and <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> against the
+<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2025</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2026</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code> and <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> against the
 exclusion threshold <span class="math notranslate nohighlight">\(R=1\)</span>, the four cross sections of the
 model, and the cross sections against the limits rescaled to the model,
 <span class="math notranslate nohighlight">\(\sigma_X/R\)</span> (<code class="docutils literal notranslate"><span class="pre">dd_comparison</span></code>); scan tables written before the
@@ -542,7 +542,8 @@ scan. Missing observables are omitted.</p>
 <p><code class="docutils literal notranslate"><span class="pre">plot_coupling_mass.py</span></code> combines available direct-detection,
 indirect-detection and relic-density information on a mass versus
 coupling plot (nuclear recoils: the coupling at which each ratio
-<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code>, <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> reaches 1,
+<code class="docutils literal notranslate"><span class="pre">R_DD_LZ</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_PICO</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2025</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XENONnT_2026</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_XLZD</span></code>, <code class="docutils literal notranslate"><span class="pre">R_fog_Xe</span></code> reaches 1;
+XLZD and the fog are not in the envelope,
 <span class="math notranslate nohighlight">\(g_{\rm lim}=g_{\rm scan}R^{-1/p}\)</span>). For each observable <span class="math notranslate nohighlight">\(O\propto g^p\)</span>, it projects
 the limit from the scan point using
 <span class="math notranslate nohighlight">\(g_{\rm lim}=g_{\rm scan}[O_{\rm lim}/O_{\rm scan}]^{1/p}\)</span>.
@@ -570,16 +571,18 @@ If repeated rows remain within a slice, they are shown as points.
 The plots use base-ten logarithmic axes and vector PDF output.
 Uncomputed or out-of-range negative sentinels, zeros and NaNs are not
 plotted as positive constraints. The electron legend distinguishes the
-published XENONnT, DAMIC-M and DarkSide-50 limits, the same limits rescaled to the
+published XENONnT (2026), DAMIC-M and DarkSide-50 limits, the same limits rescaled to the
 model (”<span class="math notranslate nohighlight">\(\bar\sigma_e/R_{\rm DD,e}\)</span>”, with <span class="math notranslate nohighlight">\(R_{\rm DD,e} = N_{\rm model}/N_{\rm ref}(\sigma_{\rm lim})\)</span>:
 the rates of the model with the halo of the card over the signal of the reference model of each
 collaboration), XENON10 and XENON1T.
-The published and rescaled conventions of XENONnT, DAMIC-M and DarkSide-50 do not
+The published and rescaled conventions of XENONnT (2026), DAMIC-M and DarkSide-50 do not
 both enter the coupling envelope: the rescaled ones are used by default, the published
-ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_XENONnT</span></code>. At the masses where the
+ones with <code class="docutils literal notranslate"><span class="pre">--electron-limit-column</span> <span class="pre">lim_sigma_e_XENONnT_2026</span></code>. At the masses where the
 selected convention has no limit (-1, e.g. no silicon rate of the model) the other one is used.
 Scans written before the DM-electron limits were named after their experiment
-(<code class="docutils literal notranslate"><span class="pre">lim_sigma_e</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon10</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon1T</span></code>) are still read.
+(<code class="docutils literal notranslate"><span class="pre">lim_sigma_e</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon10</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_Xenon1T</span></code>), or with the XENONnT
+limit without the year of the paper (<code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT</span></code>, <code class="docutils literal notranslate"><span class="pre">lim_sigma_e_XENONnT_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">R_DD_e_XENONnT</span></code>),
+are still read.
 A relic-only scan without a freeze-out rate uses the approximate inverse
 abundance scaling instead, marked in the coupling metadata.</p>
 <p>Every curve in the scan summaries has a distinct color, supplemented by
@@ -659,8 +662,8 @@ are written to the summary. A one-element scan is supported.</p>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -693,7 +696,7 @@ are written to the summary. A one-element scan is supported.</p>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
