@@ -2574,8 +2574,9 @@ class MADDMRunCmd(cmd.CmdShell):
             mdm <= electron_mass_max or self.maddm_card['direct_electron_mode'] == 'always')
         if self.mode['direct_electron'] and not electron_recoil:
             logger.warning('Dark matter mass value %s GeV exceeds the electron-recoil calculation '
-                           'maximum of %s GeV in auto mode. Set direct_electron_mode = always '
-                           'to evaluate the recoil spectrum.', mdm, electron_mass_max)
+                           'maximum of %s GeV in auto mode (above it nuclear-recoil experiments are more '
+                           'sensitive). Set direct_electron_mode = always to evaluate the recoil spectrum.',
+                           mdm, electron_mass_max)
         self._mw_shm_rule = None
         try:
             velocity_profile = halo_model.velocity_profile(self.maddm_card)
@@ -7078,7 +7079,8 @@ class MadDMCard(banner_mod.RunCard):
         # projected XLZD limits shown with the direct_nucleon results (SI and SD, median 90% CL)
         self.add_param('xlzd_limits', 'off', allowed=['off', '200ty', '1000ty'], include=False,
                        comment='show the projected XLZD SI/SD limits for 200 or 1000 tonne-years after direct_nucleon')
-        self.add_param('direct_electron_dm_mass_max', 1., comment="Max value of DM mass allowed to make the electronic recoil computation in case direct_electron_mode is set to 'auto'", include=True, hidden=True)
+        # above 10 GeV nuclear-recoil experiments are more sensitive than DM-electron searches
+        self.add_param('direct_electron_dm_mass_max', 10., comment="Max value of DM mass allowed to make the electronic recoil computation in case direct_electron_mode is set to 'auto' (above it nuclear-recoil experiments are more sensitive)", include=True, hidden=True)
 
         # velocities for indirect detection
         self.add_param('vave_indirect_cont', 0.00002, include=True, fortran_name='vave_indirect')

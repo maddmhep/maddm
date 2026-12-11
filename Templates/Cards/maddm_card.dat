@@ -109,9 +109,9 @@
 #  - Sigma(mu,nu): SigPu, SigPd, SigPs // SigNu, SigNd, SigNs
 
 # Electronic recoil
-# select 'always' if you want to always do this computation independently on the
-# mass threshold, selected in direct_electron_dm_mass_max (hidden parameter),
-# default to 1.0 GeV
+# 'auto' skips this computation for DM masses above direct_electron_dm_mass_max (hidden
+# parameter, default 10 GeV), where nuclear-recoil experiments are more sensitive than
+# DM-electron searches; select 'always' to do it at any DM mass
    %(direct_electron_mode)s    = direct_electron_mode ! auto, always
 
 ###################################################################################

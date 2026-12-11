@@ -356,7 +356,8 @@ events_per_exposure('./plot_data/dRdE_modul_avg_nucleon.dat', threshold_keV=1.0,
 # You can set the MadDM parameters (such as the halo parameters, the targets and much more) in the ``maddm_card.dat`` by pressing 8,
 # or by editing the file directly in the process folder (in this case ``DD_ER_spin0/Cards/maddm_card.dat``).
 #
-# Note that in the ``direct_electron`` module, if the DM particle has a mass above 1 GeV, it will be ignored by default.
+# Note that in the ``direct_electron`` module, if the DM particle has a mass above 10 GeV, it will be ignored by default,
+# since above 10 GeV nuclear-recoil experiments are more sensitive than DM-electron searches.
 # To change this behavior, set ``direct_electron_mode`` to ``always`` in the ``maddm_card.dat`` file, which you can do by pressing 8 after launching the process.
 #
 # Once you are all set, you can run the process by pressing Enter. This module will compute the reference cross section :math:`\bar\sigma_e`
