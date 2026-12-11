@@ -405,7 +405,7 @@ times 365.24 days, gives the expected number of events of an exposure in kg yr, 
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 317-438
+.. GENERATED FROM PYTHON SOURCE LINES 317-439
 
 ------------------------------------------------------------
 2. Electronic Recoils with XENONnT (2026) and XENON10 limits
@@ -449,7 +449,8 @@ You can set the model parameters in the ``param_card.dat`` by pressing 7, or by 
 You can set the MadDM parameters (such as the halo parameters, the targets and much more) in the ``maddm_card.dat`` by pressing 8,
 or by editing the file directly in the process folder (in this case ``DD_ER_spin0/Cards/maddm_card.dat``).
 
-Note that in the ``direct_electron`` module, if the DM particle has a mass above 1 GeV, it will be ignored by default.
+Note that in the ``direct_electron`` module, if the DM particle has a mass above 10 GeV, it will be ignored by default,
+since above 10 GeV nuclear-recoil experiments are more sensitive than DM-electron searches.
 To change this behavior, set ``direct_electron_mode`` to ``always`` in the ``maddm_card.dat`` file, which you can do by pressing 8 after launching the process.
 
 Once you are all set, you can run the process by pressing Enter. This module will compute the reference cross section :math:`\bar\sigma_e`
@@ -529,7 +530,7 @@ experiments such as DAMIC-M and SENSEI.
 The files used below were produced with ``set direct_electron_targets xe, ar, si``.
 Below is an example of how to plot the differential rates and number of events vs scintillation signal for electronic recoils:
 
-.. GENERATED FROM PYTHON SOURCE LINES 440-471
+.. GENERATED FROM PYTHON SOURCE LINES 441-472
 
 .. code-block:: Python
 
@@ -576,11 +577,11 @@ Below is an example of how to plot the differential rates and number of events v
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 472-473
+.. GENERATED FROM PYTHON SOURCE LINES 473-474
 
 Plot the number of events vs scintillation signal for Electronic Recoils
 
-.. GENERATED FROM PYTHON SOURCE LINES 473-495
+.. GENERATED FROM PYTHON SOURCE LINES 474-496
 
 .. code-block:: Python
 
@@ -618,11 +619,11 @@ Plot the number of events vs scintillation signal for Electronic Recoils
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 496-497
+.. GENERATED FROM PYTHON SOURCE LINES 497-498
 
 Plot the silicon rates: dR/dDelta E and the rate per number of electron-hole pairs
 
-.. GENERATED FROM PYTHON SOURCE LINES 497-523
+.. GENERATED FROM PYTHON SOURCE LINES 498-524
 
 .. code-block:: Python
 
@@ -664,7 +665,7 @@ Plot the silicon rates: dR/dDelta E and the rate per number of electron-hole pai
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 524-540
+.. GENERATED FROM PYTHON SOURCE LINES 525-541
 
 Heavy-mediator approximation
 ----------------------------
@@ -683,7 +684,7 @@ e.g. for the model above with ``set MY0 0.0001``:
 and records the flags ``dd_light_mediator_warning`` (DM-nucleon) and ``dd_e_light_mediator_warning`` (DM-electron) in
 ``MadDM_results.txt`` and in the scan output (0: no warning; see the documentation for the other values).
 
-.. GENERATED FROM PYTHON SOURCE LINES 542-547
+.. GENERATED FROM PYTHON SOURCE LINES 543-548
 
 Exiting MadDM
 =============
@@ -695,7 +696,7 @@ Exiting MadDM
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.858 seconds)
+   **Total running time of the script:** (0 minutes 0.503 seconds)
 
 
 .. _sphx_glr_download_tutorial_and_examples_plot_direct_detection.py:

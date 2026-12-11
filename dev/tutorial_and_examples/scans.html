@@ -504,8 +504,8 @@ For instance, if you want to scan the dark matter mass (MXd) from 50 GeV to &lt;
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>MadDM&gt; set MXd scan:range(50,700,25)
 </pre></div>
 </div>
-<p>Note that <code class="docutils literal notranslate"><span class="pre">direct_electron</span></code> skips DM masses above 1 GeV unless <code class="docutils literal notranslate"><span class="pre">direct_electron_mode</span></code> is set to <code class="docutils literal notranslate"><span class="pre">always</span></code>
-(<code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">direct_electron_mode</span> <span class="pre">always</span></code>): for DM-electron scattering a sub-GeV range, as in the examples below, is the relevant one.</p>
+<p>Note that <code class="docutils literal notranslate"><span class="pre">direct_electron</span></code> skips DM masses above 10 GeV unless <code class="docutils literal notranslate"><span class="pre">direct_electron_mode</span></code> is set to <code class="docutils literal notranslate"><span class="pre">always</span></code>
+(<code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">direct_electron_mode</span> <span class="pre">always</span></code>): above 10 GeV nuclear-recoil experiments are more sensitive than DM-electron searches.</p>
 <p>If you want to scan only over some specific values, you can also use python arrays, as follows:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>MadDM&gt; set MXd scan:[0.01,0.02,0.04,0.10,0.20,0.4,0.8,1]
 </pre></div>
