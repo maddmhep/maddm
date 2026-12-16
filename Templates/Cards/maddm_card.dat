@@ -47,72 +47,45 @@
 
 ###################################################################################
 #
-# Direct Detection 
+# Direct(ional) Detection 
 #
 ###################################################################################
 
-# galactic halo DM constants: halo_velocity_profile (with its parameters below), vMP, vescape and rhoDM
-# are shared by the RAPIDD direct detection rates and the Galactic indirect detection signals.
-# The annual-average rates use the fixed Earth velocity vector of March 9 (Eq. 12 of
-# arXiv:2105.00599) and do not depend on vEarth_mod; vEarth_mod (modulus of the Earth
-# velocity, km/s) is used only by the annual modulation (Eq. 11).
+# choose the target material (type "help material" for more target code)
+   %(material)s         = material ! 1: Xenon, 2: Germanium, 3: Silicon, ...
+
+# galactic halo DM constants (for direct detection & capture rate by sun/earth)
    %(vmp)s     = vMP  ! The most probable WIMP velocity v_0 (km/s)
-   %(vEarth_mod)s  = vEarth_mod
-   %(vSun_r)s      = vSun_r
-   %(vSun_phi)s    = vSun_phi
-   %(vSun_theta)s  = vSun_theta
    %(vescape)s     = vescape  ! The escape velocity of WIMPS in the Halo (km/s)
-   %(rhodm)s       = rhoDM   ! The local DM density (GeV/cm^3), shared by direct and Galactic indirect detection; the direct detection limits (at 0.3) are rescaled by 0.3/rhoDM
-   %(halo_velocity_profile)s = halo_velocity_profile # SHM, SHM_beta, SHM_wLMC, Lisanti (direct detection and Galactic annihilation)
-   %(halo_beta)s = halo_beta # SHM_beta only: 1 smooths the cutoff, 0 gives hard SHM
-   %(halo_lisanti_k)s = halo_lisanti_k # Lisanti only
-   %(halo_lmc_fraction)s = halo_lmc_fraction # SHM_wLMC only; local density fraction; the MW annihilation average applies it to the whole Galaxy (local approximation)
-   %(halo_lmc_vb)s = halo_lmc_vb # LMC Galactic bulk speed [km/s]
-   %(halo_lmc_sigb)s = halo_lmc_sigb # LMC Maxwellian scale [km/s]
-   %(halo_lmc_vcut)s = halo_lmc_vcut # LMC rest-frame cutoff [km/s]
-   %(halo_lmc_cosb)s = halo_lmc_cosb # Cosine between the LMC bulk and the lab velocity (direct detection only)
+   %(rhodm)s       = rhoDM   ! The density of WIMPs in our local Universe (GeV/c^2/cm^-3)
 
-# Direct detection spectra (direct_nucleon and direct_electron): the recoil rates are always computed; the targets
-# below select the spectra that are written, dRdE_nucleon.dat and dRdE_electron.dat (one column per target in the
-# same file). The targets of the published limits and of the neutrino fogs (xenon and fluorine for DM-nucleon;
-# xenon, silicon and argon for DM-electron) are always computed. With xe in direct_electron_targets also the rate
-# versus the number of electrons of XENON10 (dRdne_electron_XENON10.dat) and the XENON10 / XENON1T S2 spectra
-# (dRdS2_electron_XENON10.dat, dRdS2_electron_XENON1T.dat) are written.
-   %(direct_nucleon_targets)s = direct_nucleon_targets ! one or more of xe, ge, ar, f (comma separated)
-   %(direct_electron_targets)s = direct_electron_targets ! one or more of xe, ar, si (comma separated; si: dRdE_electron_Si.dat, dRdQ_electron_Si.dat)
-# Nuclear responses of the DM-nucleus spectra (dRdE_nucleon.dat): chiral_eft
-# (SI: Hoferichter, Klos, Menendez, Schwenk 2019, with the two-body pion couplings; SD: Hoferichter, Menendez,
-# Schwenk 2020, with the two-body currents of the axial-vector coupling) or nreft (one-body NREFT responses, O_1
-# and O_4 only). The DM-nucleon ratios R (expected signal of the model over the signal at the limit of LZ 2024,
-# PICO-60, XENONnT (2025) and XENONnT (2026), and the limits rescaled to the cross sections of the model, sigma / R)
-# always use chiral_eft.
-   %(dd_nuclear_responses)s = dd_nuclear_responses ! chiral_eft or nreft
+# choose the size of the detector
+   %(detector_size)s    = detector_size  ! For 1 ton = 1000 kg detector
+   %(en_threshold)s       = En_threshold     ! in keVnr
 
-# Annual modulation of the direct detection rates (DM-nucleus and DM-electron): the year
-# (365.24 days) is divided in day_bins bins, the rates are computed at the bin centers
-# t_i = (i+0.5)*365.24/day_bins days since March 22 (one halo table per bin: slower). Rate per time bin
-# in dRdt_nucleon.dat, dRdt_electron.dat (one column per target, si included), spectra averaged over the year
-# in dRdE_modul_avg_nucleon.dat, dRdE_modul_avg_electron.dat (si: dRdE_modul_avg_electron_Si.dat)
-   %(direct_modulation)s = direct_modulation ! compute the annual modulation
-   %(day_bins)s       = day_bins  ! number of time bins of the year
+# choose the energy resolution coefficient and range 
+   %(lambd)s       = lambd ! lambda (sigma_E = lambda*sqrt(E))
+   %(sig_theta)s       = sig_theta ! angular resolution
+   %(en_min)s       = En_min          ! minimum recoil Energy
+   %(en_max)s     = En_max          ! maximum recoil energy
+   %(energy_bins)s       = Energy_bins     ! Number of Energy bins
+   %(cos_min)s      = cos_min         ! Minimum cosine of recoil angle
+   %(cos_max)s       = cos_max         ! Maximum cosine of recoil angle
+   %(cos_theta_bins)s        = cos_theta_bins  ! Number of cosine angle bins
 
-# Projected XLZD sensitivity (median 90 percent CL upper limits on the SI and SD DM-nucleon cross
-# sections for 200 or 1000 tonne-years), shown next to the published limits at the end of direct_nucleon: its own
-# model/limit ratio and limits rescaled to the model (xenon with the LZ efficiency; never in the MultiNest likelihood)
-# (SI: arXiv:2410.17137; SD: arXiv:2203.02309, 5 GeV - 1 TeV)
-   %(xlzd_limits)s = xlzd_limits ! off, 200ty, 1000ty
+# running time of the detector
+   %(day_min)s       = day_min         ! 1st day of observation.
+   %(day_max)s     = day_max         ! 1 year later.
+   %(day_bins)s        = day_bins        ! Number of time bins
+
+# Turn on detector smearing or not (both energy and angle)
+   %(smearing)s     = smearing
 
 # Nuclear form factor can be customised via parameters:
 #  - scalar: SPu, SPd, SPs, SPg // SNu, SNd, SNs, SNg 
 #  - vector: VPu, VPd // VNu, VNd
 #  - axial vector: AVPu, AVPd, AVPs // AVNu, AVNd, AVNs
 #  - Sigma(mu,nu): SigPu, SigPd, SigPs // SigNu, SigNd, SigNs
-
-# Electronic recoil
-# 'auto' skips this computation for DM masses above direct_electron_dm_mass_max (hidden
-# parameter, default 10 GeV), where nuclear-recoil experiments are more sensitive than
-# DM-electron searches; select 'always' to do it at any DM mass
-   %(direct_electron_mode)s    = direct_electron_mode ! auto, always
 
 ###################################################################################
 #
@@ -122,36 +95,8 @@
 
 # Method of computation (affects speed and precision)
    %(sigmav_method)s = sigmav_method ! inclusive, madevent, reshuffling
-   %(dwarf_limits)s = dwarf_limits # enable/disable Fermi-LAT dwarf bounds and likelihoods
-   %(fermi_fast_dwarfs)s = fermi_fast_dwarfs # fast combined Fermi-LAT likelihood: top10 by nominal J, or all
    %(indirect_flux_source_method)s   = indirect_flux_source_method ! pythia8, PPPC4DMID, PPPC4DMID_ew 
-
-# Galactic indirect detection: relative-speed average and CosmiXsPPPC charged tables
-   %(mw_velocity_model)s = mw_velocity_model # halo averages over halo_velocity_profile; fixed uses legacy single speeds
-   %(mw_shm_npts)s = mw_shm_npts # relative-speed quadrature nodes
-   %(pbar_limits)s = pbar_limits
-   %(pbar_plot)s = pbar_plot # save PDF after a successful flux fit
-   %(dbar_events)s = dbar_events # two-event AMS-02 and GAPS signal forecasts
-   %(dbar_phi)s = dbar_phi # GV; fallback for charged fluxes without a pbar model-point fit
-   %(dbar_plot)s = dbar_plot
-   %(cr_halo_profile)s = cr_halo_profile # NFW, Einasto, Burkert; pbar and Dbar
-   %(cr_propagation_scheme)s = cr_propagation_scheme # QUAINT, BIG, SLIM, USER (propagation_card.dat, flux_earth)
-   %(cr_propagation_set)s = cr_propagation_set # MIN, MED, MAX
-   %(pbar_secondary_file)s = pbar_secondary_file # auto BIG/QUAINT/SLIM secondary, or explicit IS file
-
-# Galactic-center excess: prompt photons, first standard 40x40 degree SED
-   %(gce_fit)s = gce_fit
-   %(gce_plot)s = gce_plot
-   %(gce_jbar)s = gce_jbar # dimensionless average; independent of charged-CR halo selection
-   %(gce_rsun_kpc)s = gce_rsun_kpc
-   %(vave_indirect_pbar)s = vave_indirect_pbar # legacy fixed mode only, v/c
-   %(pbar_phi_min)s = pbar_phi_min # GV
-   %(pbar_phi_max)s = pbar_phi_max # GV
-   %(pbar_pivot)s = pbar_pivot # GV, IS secondary rigidity tilt pivot
-   %(pbar_rigidity_min)s = pbar_rigidity_min # GV
-   %(pbar_rigidity_max)s = pbar_rigidity_max # GV, negative means all
-   %(pbar_table_convention)s = pbar_table_convention # explicit native source convention
-# Secondary normalization 0.8--1.2 and tilt -0.1--0.1 are hard profile bounds.
+   %(indirect_flux_earth_method)s    =  indirect_flux_earth_method ! dragon, PPPC4DMID_ep
 
 # setting for DM velocity
    %(vave_indirect_cont)s     = vave_indirect_cont  # average velocity of DM for continuum searches (default: Fermi-LAT dSph searches)
@@ -161,13 +106,7 @@
 # Line analysis
 # --------------------
 
-# Line datasets. Select one LAT analysis because the photon samples overlap.
-# New datasets use the published ROI and halo shape, rescaled to rhoDM.
-   %(fermi_line_dataset)s = fermi_line_dataset ! foster, fermi15, fermi2015, off
-   %(hess_line_dataset)s = hess_line_dataset ! hess2026, hess2018, off
-   %(foster_line_profile)s = foster_line_profile ! nfw, contracted_nfw (gamma = 1.25)
-
-# Halo parameters for legacy datasets and the custom line experiment.
+# choice of the dark matter density profile
    %(profile)s   = profile ! gnfw, einasto, nfw, isothermal, burkert
 
 # profile common parameters
@@ -179,7 +118,7 @@
 # einasto specific parameters
    %(alpha)s      = alpha
 
-# Fermi-LAT 2015 ROI, used with fermi_line_dataset = fermi2015
+# specify a ROI for Fermi-LAT 2015
 # set default to use the ROI for which your profile is optimized
    %(roi_fermi_2015)s   = roi_fermi_2015 ! default, R3, R16, R41, R90
 
@@ -193,7 +132,7 @@
    %(only_two_body_decays)s = only_two_body_decays
 
 # Amount of output to store in scan mode
-   %(save_output)s       = save_output ! off: summaries, JSON and MW velocities; all: full output; spectra: full output except pbar, Dbar and GCE comparison PDFs
+   %(save_output)s       = save_output ! off, all, spectra
 
 # Note that integration precision parameters can be updated via
 # ngrid_init, nres_points, eps_wij, iter_wij
