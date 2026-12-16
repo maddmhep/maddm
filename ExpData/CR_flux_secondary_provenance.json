@@ -1,0 +1,86 @@
+[
+  {
+    "species": "pbar",
+    "scheme": "QUAINT",
+    "source": "local_fluxes_1HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_QUAINT(1).out",
+    "target": "ExpData/AMS02_pbar/secondary_QUAINT_IS.txt",
+    "sha256": "062ac43d4cf71bd41fbba059d6cd8eb4315093e3b1a77e6bc5731377ecbf1bcc",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  },
+  {
+    "species": "pbar",
+    "scheme": "BIG",
+    "source": "local_fluxes_1HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_BIG(1).out",
+    "target": "ExpData/AMS02_pbar/secondary_BIG_IS.txt",
+    "sha256": "141d767703cf0fe57011abcf24a19ddb5e5c8a1e2fbfa6f78c56c3db470244d1",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  },
+  {
+    "species": "pbar",
+    "scheme": "SLIM",
+    "source": "local_fluxes_1HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_SLIM.out",
+    "target": "ExpData/AMS02_pbar/secondary_SLIM_IS.txt",
+    "sha256": "929c0a104bb6e27460972cb062227917c527fa6210c19b393888c454ed7e9e15",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  },
+  {
+    "species": "dbar",
+    "scheme": "QUAINT",
+    "source": "local_fluxes_2HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_QUAINT(2).out",
+    "target": "ExpData/AMS02_dbar/secondary_QUAINT_IS.txt",
+    "sha256": "aa2d4ecb927d848df226ed8db78d8f95b9bb8567bc19ff257ef590e4f01d1d24",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  },
+  {
+    "species": "dbar",
+    "scheme": "BIG",
+    "source": "local_fluxes_2HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_BIG(1).out",
+    "target": "ExpData/AMS02_dbar/secondary_BIG_IS.txt",
+    "sha256": "8f925a07e8dc3a6ee6844df9a9101189c2224b3c3f187054f484aa60b48eadd6",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  },
+  {
+    "species": "dbar",
+    "scheme": "SLIM",
+    "source": "local_fluxes_2HBAR_Ekn_Model1DKisoVc_SolMod0DFF_phi0_00GV_SLIM.out",
+    "target": "ExpData/AMS02_dbar/secondary_SLIM_IS.txt",
+    "sha256": "e81e36df22f2a64638a6710dc8cec7b4d932e6f4eb5a4d6eb943074a6fc96039",
+    "units": "(GeV/n)^-1 m^-2 s^-1 sr^-1",
+    "solar_potential_GV": 0,
+    "applies_to": [
+      "MIN",
+      "MED",
+      "MAX"
+    ]
+  }
+]
