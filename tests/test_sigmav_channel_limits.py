@@ -30,7 +30,7 @@ from indirect import dbar_interface
 from indirect import gce_interface
 from indirect import cr_earth
 from indirect import halo_model
-from indirect import indirect_compat
+from indirect import indirect_compat, source_transport
 from flux_test_data import requires_pbar
 
 SOURCE = ROOT/'maddm_run_interface.py'
@@ -73,8 +73,12 @@ class EventBackend:
     def do_launch(self, command):
         self.commands.append(command)
 
+    def do_survey(self, command):
+        self.commands.append(command)
+        self.Presults = {'xsec_xx_bbx': 1., 'xsec_xx_wpwm': 2.}
 
-ENV = dict(direct_references=direct_references, halo_model=halo_model, cr_earth=cr_earth, MadGraph5Error=RuntimeError, pbar_interface=adapter, dbar_interface=dbar_interface, gce_interface=gce_interface, pjoin=os.path.join, MDMDIR=str(ROOT), os=os,
+
+ENV = dict(source_transport=source_transport, direct_references=direct_references, halo_model=halo_model, cr_earth=cr_earth, MadGraph5Error=RuntimeError, pbar_interface=adapter, dbar_interface=dbar_interface, gce_interface=gce_interface, pjoin=os.path.join, MDMDIR=str(ROOT), os=os,
            np=np, math=math, re=re, collections=collections, HAS_NUMPY=True,
            data_install=data_install, madgraph=types.SimpleNamespace(MG5DIR=ROOT),
            indirect_compat=indirect_compat,
@@ -92,7 +96,7 @@ for name in ('dd_model_columns', 'dd_scaled'):
 
 METHODS = ('_read_fortran_indirect_record', '_check_inclusive_rates', '_update_indirect_totals',
            'launch_indirect', 'launch_indirect_computations', 'calculate_fermi_limits',
-           '_pbar_process_record', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', 'calculate_pbar_limits',
+           '_pbar_process_record', '_survey_shm_rate', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', 'calculate_pbar_limits',
            'print_pbar_results', 'save_pbar_summary', 'print_results', 'print_ind',
            'save_summary_single', 'form_n', 'form_s', 'det_message_screen', 'is_spectral_finalstate')
 for node in RUN.body:
@@ -142,6 +146,9 @@ class Harness:
         (Path(directory)/'Cards/pythia8_card.dat').write_text('unused shower card')
         (Path(directory)/'output'/self.run_name).mkdir(parents=True)
 
+    def _warn_dd_once(self, key, warning):
+        logging.getLogger('sigmav_test').warning(warning)
+
     def norm_Majorana_Dirac(self):
         return 4
 
@@ -176,7 +183,7 @@ class LookupTests(unittest.TestCase):
     def test_density_dirac_and_expdata_api(self):
         constraints = ENV['ExpConstraints']()
         raw = constraints.PBAR_max(100., '5.-5', rho=.4)
-        self.assertAlmostEqual(raw/1.776087755903e-26, 1., places=12)
+        self.assertAlmostEqual(raw/1.809325606896e-27, 1., places=12)
         self.assertEqual(constraints.PBAR_max(100., [-5, 5], source_factor=.5, rho=.4), 2.*raw)
         self.assertEqual(constraints.PBAR_max(100., '5.-5', rho=.8), raw/4.)
         self.assertEqual(constraints.PBAR_max(100., '22.25', rho=.4), -1.)
@@ -297,9 +304,11 @@ class RunTests(unittest.TestCase):
                 pbar = h._pbar_result['channels'][0]
                 dwarf = h.last_results['taacsID#xx_bbx']
                 self.assertGreater(pbar['sigmav_cm3s'], dwarf)
-                self.assertEqual(pbar['sigmav95_cm3s'], 1.776087755903e-26)
+                self.assertEqual(pbar['sigmav95_cm3s'], 1.809325606896e-27)
                 if method != 'inclusive':
                     self.assertAlmostEqual(pbar['sigmav_cm3s']/dwarf, .00075/2.e-5, places=10)
+                if method == 'madevent':
+                    self.assertTrue(any('--accuracy=' in command for command in h.me_cmd.commands))
                 with self.assertLogs('sigmav_test', level='INFO') as logs:
                     h.print_results()
                 output = '\n'.join(logs.output)
@@ -317,6 +326,14 @@ class RunTests(unittest.TestCase):
                 self.assertFalse((saved/'AMS02_pbar_fluxes.dat').exists())
                 payload = json.loads((saved/'AMS02_pbar_limits.json').read_text())
                 self.assertFalse(payload['combined_limit_evaluated'])
+                dwarf_payload = json.loads((saved/'Fermi_dSph_limits.json').read_text())
+                self.assertEqual(dwarf_payload['status'], 'tabulated_channels')
+                self.assertFalse(dwarf_payload['combined_limit_evaluated'])
+                self.assertIsNone(dwarf_payload['sigmav95_cm3s'])
+                bb = next(row for row in dwarf_payload['channels'] if row['process'] == 'xx_bbx')
+                self.assertEqual(bb['final_states'], [5, -5])
+                self.assertEqual(bb['sigmav_cm3s'], dwarf)
+                self.assertEqual(bb['sigmav95_cm3s'], h.last_results['lim_taacsID#xx_bbx'])
 
     def test_all_channels_closed_give_zero_rates(self):
         """MadEvent ZeroResult with no phase space in every subprocess gives zero
@@ -368,7 +385,7 @@ class RunTests(unittest.TestCase):
     def test_thermal_allowed_excluded_and_no_limit(self):
         with tempfile.TemporaryDirectory() as directory:
             h = Harness(directory)
-            h.last_results['xsi'] = .5
+            h.last_results['xsi'] = .2
             self.complete(h)
             bb = next(x for x in h._pbar_result['channels'] if x['channel'] == 'bb')
             self.assertTrue(bb['excluded'])
@@ -382,14 +399,16 @@ class RunTests(unittest.TestCase):
             self.assertEqual(adapter.observables(result, .00075)['AMS02_pbar_excluded#nu_e_nu_e'], -1.)
 
     @requires_pbar
-    def test_custom_nuisance_range_profiles_instead_of_reusing_fixed_tables(self):
+    def test_custom_nuisance_range_uses_only_bundled_reference(self):
         with tempfile.TemporaryDirectory() as directory:
             h = Harness(directory)
             h.maddm_card['pbar_phi_max'] = 1.2
             self.complete(h)
             self.assertEqual(h.last_results['AMS02_pbar_status'], 'tabulated_channels')
             self.assertEqual(h.last_results['AMS02_pbar_excluded'], -1.)
-            self.assertEqual(h._pbar_result['bound_source'], 'runtime pure-channel profiles')
+            self.assertEqual(h._pbar_result['bound_source'], 'bundled BR=1 tables')
+            self.assertTrue(h._pbar_result['configuration_warnings'])
+            self.assertFalse(hasattr(h, '_pbar_engine'))
             self.assertTrue(all(row['sigmav95_cm3s']>0 for row in h._pbar_result['channels']))
 
     def test_full_names_legacy_names_and_missing_rates(self):
@@ -411,6 +430,10 @@ class RunTests(unittest.TestCase):
             self.complete(h)
             self.assertEqual(h.last_results['lim_taacsID#xx_bbx'], -1.)
             self.assertGreater(h.last_results['AMS02_pbar_limit#bb'], 0.)
+            payload = json.loads((Path(directory)/'output/run_01/Fermi_dSph_limits.json').read_text())
+            for row in payload['channels']:
+                self.assertIsNone(row['sigmav95_cm3s'])
+                self.assertEqual(row['reason'], 'outside_dwarf_velocity_range')
 
     def test_unsupported_rows_and_channel_aggregation_have_no_global_decision(self):
         constraints = ENV['ExpConstraints']()

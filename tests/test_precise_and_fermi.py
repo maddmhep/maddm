@@ -30,7 +30,7 @@ from scipy.special import gammainc
 
 from test_sigmav_channel_limits import ROOT, TREE, RUN, ENV, Harness
 from indirect import indirect_compat
-from indirect import fermi_profile
+from indirect import fermi_profile, profile_stats
 ENV.update(indirect_compat=indirect_compat, fermi_profile=fermi_profile)
 
 
@@ -167,7 +167,7 @@ class ShowerTests(unittest.TestCase):
 
 class ProfileSolverTests(unittest.TestCase):
     def test_gaussian_upper_branch_and_physical_boundary(self):
-        q = stats.chi2.ppf(.95, 1)
+        q = profile_stats.UPPER_LIMIT_Q95
         for mean in (0., 5.):
             width = .5
             ll = lambda rate: -.5*((rate-mean)/width)**2
@@ -199,7 +199,7 @@ class ProfileSolverTests(unittest.TestCase):
 class CombinedDwarfTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        scope = dict(ENV, HAS_SCIPY=True, stats=stats, interp1d=interp1d,
+        scope = dict(ENV, HAS_SCIPY=True, stats=stats, interp1d=interp1d, profile_stats=profile_stats,
                      quad=quad, minimize_scalar=minimize_scalar, gammainc=gammainc)
         node = next(x for x in TREE.body if isinstance(x, ast.ClassDef) and x.name == 'Fermi_bounds')
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(ROOT/'maddm_run_interface.py'), 'exec'), scope)
@@ -232,10 +232,10 @@ class CombinedDwarfTests(unittest.TestCase):
             self.assertEqual(h.last_results['Fermi_status'], 'ok')
             self.assertGreater(h.last_results['Fermi_sigmav'], 1.e-35)
             self.assertLess(h.last_results['Fermi_sigmav'], 1.e-15)
-            self.assertAlmostEqual(h.last_results['Fermi_sigmav']/1.281897403532432e-25, 1., places=5)
+            self.assertAlmostEqual(h.last_results['Fermi_sigmav']/1.09998108517146e-25, 1., places=5)
             output = Path(directory)/'output/run_01/Fermi_dSph_limits.json'
             result = json.loads(output.read_text())
-            self.assertAlmostEqual(result['q_at_limit'], stats.chi2.ppf(.95, 1), places=5)
+            self.assertAlmostEqual(result['q_at_limit'], profile_stats.UPPER_LIMIT_Q95, places=5)
             self.assertGreater(h.last_results['Fermi_sigmav'], result['sigmav_best_cm3s'])
             pvalue, _ = h.Fermi.Fermi_sigmav_lim(500., x, y, maj_dirac=h.norm_Majorana_Dirac(),
                                                sigmav_th=result['sigmav95_cm3s'])

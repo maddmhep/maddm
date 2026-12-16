@@ -11,6 +11,7 @@ Use --group-by COLUMN [COLUMN ...] to choose slices explicitly.
 Only available analyses are plotted; nonpositive/sentinel values are omitted on log axes.
 """
 import argparse
+import ast
 import csv
 import json
 import math
@@ -36,28 +37,18 @@ SOURCE_SPECIES = [s for s in SPECIES if s != 'neutrinos_total']
 DELTA95 = 2.705543454095404
 
 
-# Deliberately separated hues; continuous curves use solid/dashed line styles.
-CURVE_COLORS = ('#0072B2', '#D55E00', '#009E73', '#CC79A7', '#6F3C9F',
-                '#E69F00', '#56B4E9', '#8C564B', '#444444', '#B2A000',
-                '#E7298A', '#00A6A6', '#A65628', '#5F8A30', '#A23B72', '#7B83CC')
-
-
-CURVE_LINESTYLES = ('-', '--', '-.', ':')
-
-
-def curve_style(index):
-    if index < len(CURVE_COLORS):
-        color = CURVE_COLORS[index]
-    else:
-        import colorsys
-        rgb = colorsys.hsv_to_rgb(((index-len(CURVE_COLORS))*.61803398875+.07)%1., .72, .72)
-        color = '#'+''.join('%02x' % round(255*channel) for channel in rgb)
-    return color, None
+if __package__:
+    from .maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend, inside_legend, scan_legend
+else:
+    try:
+        from maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend, inside_legend, scan_legend
+    except ModuleNotFoundError:
+        from plotting.maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend, inside_legend, scan_legend
 
 
 def read_scan(path):
     """Read numbered headers, retaining run identifiers and status fields."""
-    header, rows = {}, []
+    header, rows, mode = {}, [], None
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):
         line = line.strip()
         match = re.match(r'^#\s*\[(\d+)\]\s*:\s*(.+?)\s*$', line)
@@ -66,6 +57,8 @@ def read_scan(path):
             if i in header or name in header.values():
                 raise ValueError(f'Duplicate header at line {number}')
             header[i] = name
+        elif line.startswith('# indirect_mode = '):
+            mode = line.split('=', 1)[1].strip()
         elif line and not line.startswith('#'):
             rows.append((number, line.replace(r'\t', '\t').split()))
     if not header or not rows:
@@ -82,6 +75,8 @@ def read_scan(path):
             columns[header[i]] = np.array([float(v.replace('D', 'e').replace('d', 'e')) for v in raw])
         except ValueError:
             columns[header[i]] = np.array(raw)
+    if mode:
+        columns['indirect_mode'] = np.full(len(rows), mode)
     return columns
 
 
@@ -146,12 +141,13 @@ def sort_scan(columns, mass_column=None):
     return mass_column, mass[order], {k: np.asarray(v)[order] for k,v in columns.items()}
 
 
-def mass_label(column):
+def mass_label(column, columns=None):
     if column.lower().startswith('mass#'):
-        return 'Mass [GeV] ('+column+')'
-    if column.lower() in ('mass', 'mdm', 'mchi'):
-        return r'Dark matter mass $m_{\rm DM}$ [GeV]'
-    return column
+        if columns is not None and sum(key.lower().startswith('mass#') for key in columns) > 1:
+            return 'Mass [GeV] ('+column+')'
+    elif column.lower() not in ('mass', 'mdm', 'mchi'):
+        return column
+    return r'DM mass $m_\chi$ [GeV]'
 
 
 def scan_slices(columns, axis=None, select=None, group_by=None):
@@ -258,24 +254,6 @@ def electron_label(key):
             'lim_sigma_e_DAMICM_rescaled': 'DAMIC-M; rescaled to the model',
             'lim_sigma_e_DS50': 'DarkSide-50; Ar',
             'lim_sigma_e_DS50_rescaled': 'DarkSide-50; rescaled to the model'}.get(key, key.replace('lim_sigma_e_', '').replace('_', ' '))
-
-
-def plot_style(show=False):
-    import matplotlib
-    if not show:
-        matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.size': 11, 'pdf.fonttype': 42, 'savefig.dpi': 600})
-    return plt
-
-
-def style_axes(ax, xlabel, ylabel):
-    ax.set_xscale('log', base=10)
-    ax.set_yscale('log', base=10)
-    ax.set(xlabel=xlabel, ylabel=ylabel)
-    ax.grid(which='major', alpha=.32)
-    ax.grid(which='minor', alpha=.11)
-    ax.tick_params(which='both', direction='in', top=True, right=True)
 
 
 def save_figure(plt, fig, path, show=False):
@@ -397,33 +375,74 @@ def gce_limits(cols, n, runs_dir=None, best_column=None, upper_column=None):
     return best_key, best, minus, plus, upper, method, notes
 
 
+def add_gce_run_results(cols, runs_dir):
+    """Recover missing fit observables from the JSON of the corresponding run."""
+    fields = {
+        'GCE_sigmav_best': ('sigmav_best_cm3s', 'GCE_sigmav_best_fit'),
+        'GCE_sigmav_error_minus': ('error_minus_cm3s', 'GCE_sigmav_error'),
+        'GCE_sigmav_error_plus': ('error_plus_cm3s', 'GCE_sigmav_error'),
+        'GCE_sigmav_UL95': ('sigmav95_cm3s', 'GCE_sigmav_ul95', 'GCE_sigmav_upper95'),
+        'GCE_chi2': ('chi2',),
+        'GCE_ndof': ('ndof',),
+        'GCE_model_sigmav': ('model_sigmav_cm3s',),
+    }
+    runs = cols.get('run', [])
+    if not len(runs) or runs_dir is None:
+        return
+    missing = {}
+    for key, (_, *aliases) in fields.items():
+        values = numeric(cols, key)
+        if values is None:
+            values = next((numeric(cols, alias) for alias in aliases if numeric(cols, alias) is not None),
+                          np.full(len(runs), np.nan))
+        missing[key] = ~np.isfinite(values) | (values < 0)
+    for i in np.flatnonzero(np.any(list(missing.values()), axis=0)):
+        folder = run_folder(runs_dir, runs[i])
+        if folder is None:
+            continue
+        try:
+            fit = json.loads((folder/'GCE_fit.json').read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(fit, dict) or fit.get('status') != 'ok':
+            continue
+        for key, (field, *aliases) in fields.items():
+            value = fit.get(field)
+            if not missing[key][i] or not isinstance(value, (int, float)) or not np.isfinite(value):
+                continue
+            if numeric(cols, key) is None:
+                existing = next((numeric(cols, alias) for alias in aliases if numeric(cols, alias) is not None),
+                                np.full(len(runs), np.nan))
+                cols[key] = existing.copy()
+            cols[key][i] = value
+
+
 def gce_profile(cols, mass, best):
-    """Profile over repeated masses, compare like fits, and bracket each crossing."""
+    """Select comparable fits and keep the minimum chi-square at each mass."""
     chi = numeric(cols, 'GCE_chi2')
     if chi is None:
         return None
     valid = np.isfinite(best) & np.isfinite(chi) & (chi >= 0) & (best >= 0)
     ndof = numeric(cols, 'GCE_ndof')
-    if ndof is not None:
-        valid &= np.isfinite(ndof) & (ndof > 0)
-        if len(np.unique(ndof[valid])) > 1:
-            print('GCE mass fit skipped: restrict the scan to fits with the same number of fitted bins.')
-            return None
-    if not np.any(valid):
+    if ndof is not None and np.any(valid & np.isfinite(ndof) & (ndof > 0)):
+        groups = [valid & (ndof == n) for n in np.unique(ndof[valid & (ndof > 0) & np.isfinite(ndof)])]
+        compatible = max(groups, key=lambda group: (len(np.unique(mass[group])), int(group.sum())))
+    else:
+        compatible = valid
+    if not np.any(compatible):
         return None
-    j = int(np.argmin(np.where(valid, chi, np.inf)))
-    compatible = valid.copy()
-    if ndof is not None:
-        compatible &= ndof == ndof[j]
+    j = int(np.argmin(np.where(compatible, chi, np.inf)))
     # A mass with no compatible fit is a gap; never interpolate across it.
     grid = np.unique(mass)
-    values = np.full(len(grid), np.nan)
+    indices = np.full(len(grid), -1, dtype=int)
     for i, m in enumerate(grid):
         idx = np.flatnonzero((mass == m) & compatible)
         if len(idx):
-            values[i] = np.min(chi[idx])
+            indices[i] = idx[np.argmin(chi[idx])]
+    values = np.where(indices >= 0, chi[indices], np.nan)
     center = int(np.searchsorted(grid, mass[j]))
     target = chi[j] + 1
+
     def crossing(direction):
         i = center
         while 0 <= i+direction < len(grid):
@@ -435,7 +454,8 @@ def gce_profile(cols, mass, best):
                 return float(np.exp((1-t)*np.log(grid[i])+t*np.log(grid[k])))
             i = k
         return None
-    return j, grid, values, crossing(-1), crossing(1), int(np.sum(valid & ~compatible))
+
+    return j, grid, indices, values, crossing(-1), crossing(1), int(np.sum(valid & ~compatible))
 
 
 def spectrum_integral(path, min_x=None):
@@ -514,6 +534,115 @@ def channels(columns, explicit=None):
             not k.startswith(('lim_', 'AMS02_', 'GCE_', 'sigmaN_', 'sigmaP_', 'sigma_'))]
 
 
+
+PARTICLE_LABELS = {
+    1: 'd', 2: 'u', 3: 's', 4: 'c', 5: 'b', 6: 't',
+    11: r'e^-', -11: r'e^+', 13: r'\mu^-', -13: r'\mu^+',
+    15: r'\tau^-', -15: r'\tau^+',
+    12: r'\nu_e', 14: r'\nu_\mu', 16: r'\nu_\tau',
+    21: 'g', 22: r'\gamma', 23: 'Z', 24: r'W^+', -24: r'W^-', 25: 'h',
+}
+for pdg in (1, 2, 3, 4, 5, 6, 12, 14, 16):
+    PARTICLE_LABELS[-pdg] = r'\bar{' + PARTICLE_LABELS[pdg] + '}'
+
+# The process suffixes also identify standard channels in copied scan files
+# where the process metadata is unavailable.
+SUFFIX_STATES = {
+    'ddx': (1, -1), 'uux': (2, -2), 'ssx': (3, -3), 'ccx': (4, -4),
+    'bbx': (5, -5), 'ttx': (6, -6), 'emep': (-11, 11),
+    'mummup': (-13, 13), 'tamtap': (-15, 15), 'wpwm': (24, -24),
+    'vevex': (12, -12), 'vmvmx': (14, -14), 'vtvtx': (16, -16),
+    'gg': (21, 21), 'aa': (22, 22), 'az': (22, 23), 'ah': (22, 25),
+    'zz': (23, 23), 'hh': (25, 25), 'hz': (25, 23), 'zh': (23, 25),
+}
+
+
+def process_map(runs_dir):
+    if runs_dir is not None:
+        try:
+            path = Path(runs_dir).parent/'matrix_elements/proc_characteristics'
+            row = next(line for line in path.read_text().splitlines()
+                       if line.partition('=')[0].strip() == 'processes_names_map')
+            return ast.literal_eval(row.partition('=')[2].strip())
+        except (OSError, StopIteration, SyntaxError, ValueError):
+            pass
+    return {}
+
+
+def channel_label(column, processes):
+    name = column.split('#', 1)[-1]
+    suffix = name.rsplit('_', 1)[-1]
+    final = processes.get(name, '').partition('>')[2] or suffix
+    if re.fullmatch(r'-?\d+(?:[.\s]+-?\d+)+', final.strip()):
+        states = tuple(map(int, re.findall(r'-?\d+', final)))
+    else:
+        states = SUFFIX_STATES.get(suffix.lower(), ())
+    if states and all(pdg in PARTICLE_LABELS for pdg in states):
+        if states in ((11, -11), (13, -13), (15, -15), (-24, 24)):
+            states = states[::-1]
+        return '$' + ' '.join(PARTICLE_LABELS[pdg] for pdg in states) + '$'
+    return name
+
+
+def dwarf_limit_curves(columns, explicit=None, channel_columns=None, runs_dir=None):
+    """Use the combined result when available, or plot the separate channel bounds."""
+    combined = choose(columns, [explicit or 'Fermi_sigmav'])
+    if combined or explicit:
+        return [(combined, 'Fermi-LAT dwarfs', {'color':'#E69F00'})] if combined else []
+
+    channel_keys = channels(columns, channel_columns)
+    processes = process_map(runs_dir)
+    if any(key.startswith('line_') and '_peak_' in key for key in columns):
+        # Per-channel line and dwarf limits share the scan column prefix.
+        channel_keys = [key for key in channel_keys if key.split('#', 1)[-1] in processes and
+                        '22' not in re.findall(r'-?\d+', processes[key.split('#', 1)[-1]].partition('>')[2])]
+
+    return [('lim_'+key, 'Fermi-LAT dwarfs: '+channel_label(key, processes), {})
+            for key in channel_keys if choose(columns, ['lim_'+key])]
+
+
+def channel_envelope(columns, rate_columns, limit_columns, total=None):
+    """Strongest individual constraint on the total rate at fixed branching fractions."""
+    if not rate_columns:
+        return None, None
+    rates = np.asarray([numeric(columns, key) for key in rate_columns])
+    if total is None:
+        complete = np.all(np.isfinite(rates) & (rates >= 0), axis=0)
+        total = np.where(complete, rates.sum(axis=0), np.nan)
+    envelope = np.full(total.shape, np.inf)
+    for partial, limit_key in zip(rates, limit_columns):
+        limit = numeric(columns, limit_key)
+        if limit is None:
+            continue
+        valid = np.isfinite(partial) & (partial > 0) & np.isfinite(limit) & (limit > 0)
+        ratio = np.full(total.shape, np.inf)
+        np.divide(limit, partial, out=ratio, where=valid)
+        np.minimum(envelope, ratio, out=envelope)
+    total = positive(total)
+    return total, positive(total*np.where(np.isfinite(envelope), envelope, np.nan))
+
+
+def strongest_channel_limits(columns, experiment, *, channel_columns=None, runs_dir=None):
+    """Return the matching model total and the envelope for a rate-only scan."""
+    if experiment == 'dwarfs':
+        limit_columns = [key for key, _, _ in dwarf_limit_curves(
+            columns, channel_columns=channel_columns, runs_dir=runs_dir) if key.startswith('lim_')]
+        rate_columns = [key[4:] for key in limit_columns]
+        total = numeric(columns, choose(columns, ['tot_Xsec', 'taacsID', 'tot_SM_xsec']))
+        if total is None and not any(k.startswith('line_') and '_peak_' in k for k in columns):
+            rate_columns = [key for key in channels(columns, channel_columns) if numeric(columns, key) is not None]
+            limit_columns = ['lim_'+key for key in rate_columns]
+    elif experiment == 'pbar':
+        rate_columns = [key for key in columns if key.startswith('AMS02_pbar_model#')
+                        and numeric(columns, key) is not None]
+        limit_columns = [key.replace('_model#', '_limit#', 1) for key in rate_columns]
+        total = None  # The MW partial rates must supply the MW branching fractions.
+    else:
+        raise ValueError('Unknown experiment '+experiment)
+    pairs = [(r, l) for r, l in zip(rate_columns, limit_columns) if numeric(columns, r) is not None]
+    return channel_envelope(columns, [r for r, _ in pairs], [l for _, l in pairs], total)
+
+
 def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None, pbar_column=None,
              gce_column=None, gce_upper_column=None, total_column=None, channel_columns=None,
              thermal=False, show=False, runs_dir=None, spectrum_method=None, min_x=None,
@@ -526,7 +655,7 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
     manifest = {'x_column': mass_column, 'points': len(x), 'repeated_x_scatter': False, 'repeated_x_values': repeated, 'plots': {}, 'skipped': []}
     manifest['incomplete_indirect_columns'] = [key for key in cols
         if key.endswith('_omitted_sigmav') and np.any(np.asarray(cols[key], float) > 0)]
-    xlabel = xlabel or mass_label(mass_column)
+    xlabel = xlabel or mass_label(mass_column, cols)
 
     def plot(kind, curves, ylabel, title, band=None):
         entries = []
@@ -537,50 +666,81 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
         if not entries:
             manifest['skipped'].append(kind)
             return
-        fig, ax = plt.subplots(figsize=(8, 5.5), constrained_layout=True)
+        fig, ax = plt.subplots(figsize=FIGSIZE, constrained_layout=True)
         styles = []
         for index, (key, y, label, props) in enumerate(entries):
             color, marker = curve_style(index)
-            fmt = dict(marker=None, lw=1.65, ls='-')
+            fmt = dict(color=color, marker=None, lw=LINEWIDTH,
+                       ls=CURVE_LINESTYLES[index % len(CURVE_LINESTYLES)])
             fmt.update(props)
-            fmt['color'] = color
-            fmt['marker'] = None
-            fmt['ls'] = CURVE_LINESTYLES[index % len(CURVE_LINESTYLES)]
+            if np.count_nonzero(np.isfinite(y)) == 1:
+                fmt.update(marker='o', markersize=MARKERSIZE)
             line, = ax.plot(x, y, label=label, **fmt)
-            styles.append(dict(column=key, color=color, marker=marker, linestyle=fmt['ls']))
+            styles.append(dict(column=key, color=fmt['color'], marker=fmt['marker'], linestyle=fmt['ls']))
             if band is not None and key == band[0] and not repeated:
                 lo, hi = band[1:]
                 ax.fill_between(x, positive(y-lo), positive(y+hi), color=line.get_color(), alpha=.17,
                                 label=r'GCE fixed-mass $\Delta\chi^2=1$')
         style_axes(ax, xlabel, ylabel)
-        ax.set_title(title+('\n'+context if context else ''))
         if kind in ('dd_comparison', 'dd_ratios') and any(key.startswith(('SigmaN_fog_', 'R_fog')) for key, *_ in entries):
-            fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
+            fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O\'Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
-        ax.legend(frameon=False, fontsize=9, ncol=2 if len(entries) > 5 else 1)
+        if kind == 'dd_comparison':
+            compact_legend(ax, context or None)
+        else:
+            scan_legend(fig, ax, context or None, fontsize=14 if kind == 'branching_ratios' else 18)
         path = outdir/(stem+'_'+kind+'.pdf')
         save_figure(plt, fig, path, show)
         manifest['plots'][kind] = {'file': path.name, 'columns': [k for k, *_ in entries], 'styles':styles}
 
     f = choose(cols, [fermi_column or 'Fermi_sigmav'])
     p = choose(cols, [pbar_column] if pbar_column else ['AMS02_pbar_sigmav_UL95', 'AMS02_pbar_sigmav'])
+    rate_only_tables = {}
+    if f is None and not fermi_column:
+        _, limit = strongest_channel_limits(cols, 'dwarfs', channel_columns=channel_columns,
+                                            runs_dir=runs_dir)
+        if limit is not None:
+            f = 'Fermi_strongest_channel'
+            cols[f] = limit
+            rate_only_tables['dwarfs'] = f
+    if p is None and not pbar_column:
+        _, limit = strongest_channel_limits(cols, 'pbar')
+        if limit is not None:
+            p = 'AMS02_pbar_strongest_channel'
+            cols[p] = limit
+            rate_only_tables['pbar'] = p
+    if rate_only_tables:
+        manifest['rate_only_bounds'] = {
+            'columns': rate_only_tables,
+            'method': 'Minimum of the tabulated channel limits divided by the corresponding model branching fraction',
+        }
+    rate_only = (np.all(cols.get('indirect_mode', ['']) == 'sigmav')
+                 or ('indirect_mode' not in cols and any(k.startswith('AMS02_pbar_limit#') for k in cols)
+                     and 'pbar' in rate_only_tables))
+    if rate_only:
+        for key in list(cols):
+            if key.startswith(('GCE_', 'GAPS_dbar_', 'AMS02_dbar_', 'flux_')):
+                del cols[key]
+    else:
+        add_gce_run_results(cols, runs_dir)
     g, best, minus, plus, upper, method, notes = gce_limits(cols, len(x), runs_dir, gce_column, gce_upper_column)
     cols['GCE_fit_curve'] = best
     cols['GCE_UL_exact'] = np.where((method != '') & (method != 'quadratic_approx'), upper, np.nan)
     cols['GCE_UL_approx'] = np.where(method == 'quadratic_approx', upper, np.nan)
-    plot('sigmav_limits', [(f, 'Fermi-LAT dwarfs: upper limit', {'color':'#176b9a'}),
-                           (p, 'AMS-02 antiprotons: upper limit', {'color':'#ad4b22'}),
-                           ('GCE_fit_curve', 'GCE: best fit', {'color':'#3e8a65'}),
-                           ('GCE_UL_exact', 'GCE: 95% upper limit', {'color':'#3e8a65','ls':'--'}),
-                           ('GCE_UL_approx', 'GCE: approximate 95% upper limit', {'color':'#3e8a65','ls':':'})],
-         r'$\langle\sigma v\rangle$ [cm$^3$ s$^{-1}$]', 'Annihilation limits and Galactic Center Excess fit',
+    plot('sigmav_limits', [
+          (f, 'Fermi-LAT dwarfs', {'color':'#0077BB', 'ls':'-'}),
+          (p, 'AMS-02 antiprotons', {'color':'#882255', 'ls':'--'}),
+          ('GCE_fit_curve', 'GCE best fit', {'color':'#007F69','ls':'-.'}),
+          ('GCE_UL_exact', 'GCE upper limit', {'color':'#C45A00','ls':':'}),
+          ('GCE_UL_approx', 'GCE approximate upper limit', {'color':'#6F54A3','ls':(0,(6,2,1,2))})],
+         r'$\langle\sigma v\rangle$ [cm$^3$ s$^{-1}$]', 'Annihilation limits',
          ('GCE_fit_curve', minus, plus))
     manifest['GCE_upper_limit'] = {'methods': {m:int(np.sum(method == m)) for m in sorted(set(method)-{''})},
                                    'delta_chi2': DELTA95, 'notes': notes}
     mass_axis = mass_column.lower().startswith('mass#') or mass_column.lower() in ('mdm','mass','mchi')
-    profile = gce_profile(cols, x, best) if mass_axis and not repeated else None
+    profile = gce_profile(cols, x, best) if mass_axis else None
     if profile is not None:
-        j, grid, chi, lower, higher, incompatible = profile
+        j, grid, indices, chi, lower, higher, incompatible = profile
         run = str(cols.get('run', ['']*len(x))[j])
         ndof = numeric(cols, 'GCE_ndof')
         profile_info = {'run': run, 'mass_column':mass_column, 'mass_best_scan':float(x[j]), 'mass_interval_delta_chi2_1':[lower,higher],
@@ -588,23 +748,26 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
                         'sigmav_error_minus_cm3_s':float(minus[j]) if np.isfinite(minus[j]) else None,
                         'sigmav_error_plus_cm3_s':float(plus[j]) if np.isfinite(plus[j]) else None,
                         'chi2':float(numeric(cols,'GCE_chi2')[j]),
-                        'ndof_at_fixed_mass':int(ndof[j]) if ndof is not None else None,
+                        'ndof_at_fixed_mass':int(ndof[j]) if ndof is not None and np.isfinite(ndof[j]) and ndof[j] > 0 else None,
                         'incompatible_ndof_points':incompatible,
                         'mass_interval_method':'nearest crossings; piecewise linear interpolation in log mass'}
         manifest['GCE_best_fit'] = profile_info
-        manifest['plots']['gce_best_fit'] = plot_gce_profile(plt, outdir, stem, x, best, minus, plus, profile_info,
-                                                           grid, chi, xlabel, show)
+        if incompatible:
+            notes.append(f'GCE mass profile: omitted {incompatible} points with different or unavailable degrees of freedom.')
+        fit_series = [np.where(indices >= 0, values[indices], np.nan) for values in (best, minus, plus)]
+        manifest['plots'].update(plot_gce_profile(plt, outdir, stem, grid, *fit_series, chi,
+                                                 profile_info, xlabel, show))
         folder = run_folder(runs_dir, run)
         if folder is not None and (folder/'GCE_spectrum.dat').is_file():
             try:
-                rates = numeric(cols, 'GCE_model_sigmav')
-                gce_upper_from_bins(folder/'GCE_spectrum.dat', best[j], np.nan if rates is None else rates[j],
-                                    profile_info['ndof_at_fixed_mass'], profile_info['chi2'])
                 manifest['plots']['gce_best_fit_sed'] = plot_gce_sed(plt, folder, outdir, stem, profile_info, show)
             except (OSError, ValueError) as error:
                 notes.append(f'{run}: best-fit SED not plotted: {error}')
+        else:
+            notes.append(f'{run}: best-fit SED requires the saved GCE_spectrum.dat.')
+            manifest['skipped'].append('gce_best_fit_sed')
     else:
-        manifest['skipped'].append('gce_best_fit')
+        manifest['skipped'].extend(('gce_best_fit', 'gce_mass_profile', 'gce_best_fit_sed'))
 
     # scans with the ratios R_DD_*: the ratios against the exclusion threshold R = 1, and the cross sections of the
     # model; older scans: the cross sections against the published limits
@@ -660,13 +823,14 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
          r'$\langle\sigma v\rangle_{\mathrm{tot}}$ [cm$^3$ s$^{-1}$]', 'Theoretical total annihilation rate')
     brcurves = []
     if total:
+        processes = process_map(runs_dir)
         denominator = positive(numeric(cols, total))
         for k in channels(cols, channel_columns):
             values = numeric(cols, k)
             if values is None:
                 continue
             cols['BR#'+k] = np.where(values >= 0, values/denominator, np.nan)
-            brcurves.append(('BR#'+k, k.split('#',1)[-1], {}))
+            brcurves.append(('BR#'+k, channel_label(k, processes), {}))
     plot('branching_ratios', brcurves, r'$\langle\sigma v\rangle_i/\langle\sigma v\rangle_{\rm tot}$', 'Channel branching fractions')
     manifest['branching_denominator'] = total
 
@@ -674,6 +838,10 @@ def _generate(columns, outdir, stem='scan', mass_column=None, fermi_column=None,
         mass_options = [key for key in cols if key.lower().startswith('mass#') or
                         key.lower() in ('mdm','mass','mchi')]
         dm_mass_column = mass_column if mass_axis else (mass_options[-1] if mass_options else None)
+    if rate_only:
+        manifest['indirect_mode'] = 'sigmav'
+        (outdir/(stem+'_plot_manifest.json')).write_text(json.dumps(manifest, indent=2, allow_nan=False)+'\n')
+        return manifest
     spectrum_mass = numeric(cols, dm_mass_column) if dm_mass_column else np.full(len(x), np.nan)
     if dm_mass_column and spectrum_mass is None:
         raise ValueError('Missing DM mass column: '+dm_mass_column)
@@ -711,11 +879,11 @@ def generate(columns, outdir, stem='scan', select=None, group_by=None, **kwargs)
 
 def fit_text(info, with_chi=False):
     m, lo, hi = info['mass_best_scan'], *info['mass_interval_delta_chi2_1']
-    name = info.get('mass_column', 'DM mass')
+    name = r'$m_\chi$'
     if lo is not None and hi is not None:
         mass = name + r' $=%.3g^{+%.3g}_{-%.3g}$ GeV' % (m, hi-m, m-lo)
     else:
-        mass = name + r' $=%.3g$ GeV; ' % m
+        mass = name + r' $=%.3g$ GeV' % m + '\n'
         mass += ('interval not bracketed' if lo is None and hi is None else
                  ('lower crossing %.3g GeV' % lo if hi is None else 'upper crossing %.3g GeV' % hi))
     r, a, b = (info['sigmav_best_cm3_s'], info['sigmav_error_minus_cm3_s'], info['sigmav_error_plus_cm3_s'])
@@ -731,51 +899,40 @@ def fit_text(info, with_chi=False):
     return result
 
 
-def plot_gce_profile(plt, outdir, stem, x, best, minus, plus, info, grid, chi, xlabel, show):
-    fig, (top, bottom) = plt.subplots(2, 1, figsize=(8, 7.7), sharex=True, constrained_layout=True,
-                                     gridspec_kw={'height_ratios':[1.2,1]})
-    top.set_title('Galactic Center Excess: best fit on the scanned mass grid')
-    repeated = len(np.unique(x)) < len(x)
-    top.plot(x, positive(best), '-', lw=1.8, color='#287d61', label='Best fit at each mass')
-    if not repeated:
-        top.fill_between(x, positive(best-minus), positive(best+plus), color='#287d61', alpha=.16)
-    # Draw the same linear-in-log-mass profile used to locate the crossings.
-    # Connecting raw points directly on two log axes instead interpolates log(chi2).
-    dense = np.geomspace(grid[0], grid[-1], max(200, 25*len(grid)))
-    brackets = [edge for edge in info['mass_interval_delta_chi2_1'] if edge is not None]
-    dense = np.unique(np.r_[dense, grid, brackets])
-    bottom.plot(dense, positive(np.interp(np.log(dense), np.log(grid), chi)), color='#176b9a')
-    bottom.axhline(info['chi2']+1, color='#79535e', ls='--', label=r'$\chi^2_{\rm min}+1$')
-    center = info['mass_best_scan']
+def plot_gce_profile(plt, outdir, stem, grid, best, minus, plus, chi, info, xlabel, show):
+    """Publish the rate and the fit statistic as separate scan figures."""
     lower, upper = info['mass_interval_delta_chi2_1']
-    for ax in (top, bottom):
-        ax.axvline(center, color='#222222', ls=':', lw=1)
-        for edge in info['mass_interval_delta_chi2_1']:
-            if edge is not None:
-                ax.axvline(edge, color='#787878', ls='--', lw=.8)
-    if info['sigmav_best_cm3_s'] > 0:
-        top.scatter(center, info['sigmav_best_cm3_s'], color='#222222', s=34, zorder=4)
-    style_axes(top, '', r'Best-fit $\langle\sigma v\rangle$ [cm$^3$ s$^{-1}$]')
-    style_axes(bottom, xlabel, r'Profile $\chi^2$')
-    if lower is not None and upper is not None:
-        for ax in (top, bottom):
-            ax.axvspan(lower, upper, color='#6e7e88', alpha=.10, zorder=0)
-        xmin, xmax = max(grid[0], lower/1.65), min(grid[-1], upper*1.65)
-        bottom.set_xlim(xmin, xmax)
-        # The full mass range remains visible on the annihilation limits plot.
-        near = (x >= xmin) & (x <= xmax)
-        local = positive(np.r_[best[near], (best-minus)[near], (best+plus)[near]])
-        if np.isfinite(local).any():
-            top.set_ylim(np.nanmin(local)/1.25, np.nanmax(local)*1.35)
-        local_chi = positive(chi[(grid >= xmin) & (grid <= xmax)])
-        if np.isfinite(local_chi).any():
-            bottom.set_ylim(np.nanmin(local_chi)/1.25, max(np.nanmax(local_chi),info['chi2']+1)*1.25)
-    top.text(.97,.06,fit_text(info),ha='right',va='bottom',transform=top.transAxes,
-             bbox=dict(facecolor='white',edgecolor='#dddddd',alpha=.94),fontsize=10)
-    bottom.legend(frameon=False, loc='lower right')
-    path = outdir/(stem+'_gce_best_fit.pdf')
-    save_figure(plt, fig, path, show)
-    return {'file':path.name}
+    brackets = [edge for edge in (lower, upper) if edge is not None]
+    center = info['mass_best_scan']
+    outputs = {}
+    for name in ('gce_best_fit', 'gce_mass_profile'):
+        fig, ax = plt.subplots(figsize=FIGSIZE, constrained_layout=True)
+        if name == 'gce_best_fit':
+            ax.plot(grid, positive(best), color='#C45A00', label='Best fit at each mass',
+                    marker='o', ms=MARKERSIZE, lw=LINEWIDTH)
+            ax.fill_between(grid, positive(best-minus), positive(best+plus),
+                            color='#C45A00', alpha=.16, label=r'Fixed-mass $\Delta\chi^2=1$')
+            ylabel = r'Best-fit $\langle\sigma v\rangle$ [cm$^3$ s$^{-1}$]'
+        else:
+            # Interpolate chi-square in log mass, matching the interval calculation.
+            dense = np.unique(np.r_[np.geomspace(grid[0], grid[-1], max(200, 25*len(grid))), grid, brackets])
+            ax.plot(dense, positive(np.interp(np.log(dense), np.log(grid), chi)),
+                    color='#0077BB', label=r'Profile $\chi^2$')
+            ax.plot(grid, positive(chi), ls='none', marker='o', ms=MARKERSIZE, color='#0077BB')
+            ax.axhline(info['chi2']+1, color='#882255', ls='--', label=r'$\chi^2_{\rm min}+1$')
+            ylabel = r'Profile $\chi^2$'
+        ax.axvline(center, color='.18', ls=':', label='Best scan mass')
+        for edge in brackets:
+            ax.axvline(edge, color='.52', ls='--')
+        if len(brackets) == 2:
+            ax.axvspan(lower, upper, color='.55', alpha=.10, zorder=0)
+        style_axes(ax, xlabel, ylabel)
+        annotation = fit_text(info, with_chi=name == 'gce_mass_profile')
+        inside_legend(ax, ncol=1, title=annotation, fontsize=14, min_fontsize=10, inside_only=True)
+        path = outdir/(stem+'_'+name+'.pdf')
+        save_figure(plt, fig, path, show)
+        outputs[name] = {'file':path.name}
+    return outputs
 
 
 def plot_gce_sed(plt, folder, outdir, stem, info, show):
@@ -784,23 +941,20 @@ def plot_gce_sed(plt, folder, outdir, stem, info, show):
         raise ValueError('GCE_spectrum.dat needs at least ten columns')
     y = a[:,3]
     used = (a[:,9]>0) & (y>0)
-    fig, ax = plt.subplots(figsize=(8,5.5),constrained_layout=True)
+    fig, ax = plt.subplots(figsize=FIGSIZE,constrained_layout=True)
     ax.fill_between(a[:,0],positive(a[:,4]),positive(a[:,5]),color='#999999',alpha=.2,label='Systematic band')
     err = a[used,10] if a.shape[1] > 10 and np.all(a[used,10] >= 0) else None
-    ax.errorbar(a[used,0],y[used],yerr=err,fmt='o',ms=3,color='#444444',label='Fitted data')
+    ax.errorbar(a[used,0],y[used],yerr=err,fmt='o',ms=MARKERSIZE,color='#444444',label='Fitted data')
     censored = (a[:,9]<=0) & (a[:,6]>0)
     if np.any(censored):
-        ax.scatter(a[censored,0],a[censored,6],marker='v',facecolors='none',edgecolors='#555555',label='Published upper limits')
+        ax.scatter(a[censored,0],a[censored,6],marker='v',s=MARKERSIZE**2,facecolors='none',edgecolors='#555555',label='Published upper limits')
     if (folder/'GCE_prompt_spectrum.dat').is_file():
         e, f = np.loadtxt(folder/'GCE_prompt_spectrum.dat', usecols=(0,2), ndmin=2).T
     else:
         e, f = a[:,0], a[:,8]
-    ax.plot(e,positive(f),color='#287d61',lw=2,label='Best-fit prompt DM')
+    ax.plot(e,positive(f),color='#C45A00',lw=LINEWIDTH,label='Best-fit prompt DM')
     style_axes(ax,r'Photon energy [GeV]',r'$E^2 d\Phi/dE$ [GeV cm$^{-2}$ s$^{-1}$ sr$^{-1}$]')
-    ax.set_title('Galactic Center Excess at the best scanned mass')
-    ax.text(.96,.95,fit_text(info,True),ha='right',va='top',transform=ax.transAxes,
-            bbox=dict(facecolor='white',edgecolor='#dddddd',alpha=.94),fontsize=10)
-    ax.legend(frameon=False,loc='lower left')
+    inside_legend(ax, ncol=2, title=fit_text(info, True), fontsize=14, min_fontsize=10, inside_only=True)
     path = outdir/(stem+'_gce_best_fit_sed.pdf')
     save_figure(plt,fig,path,show)
     return {'file':path.name}

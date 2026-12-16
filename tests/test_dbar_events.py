@@ -171,9 +171,29 @@ class HookTests(unittest.TestCase):
             with patch.object(matplotlib.figure.Figure,'savefig',capture):
                 saved = pbar_interface.save_plot(out)
             self.assertTrue(Path(saved).read_bytes().startswith(b'%PDF'))
-            self.assertEqual(observed,dict(x='log',y='log',residual='linear',xmax=1000.,dpi=600))
+            self.assertEqual(observed,dict(x='log',y='log',residual='log',xmax=1000.,dpi=600))
             self.assertIsNone(pbar_interface.save_plot(out,enabled=False))
             self.assertFalse(Path(saved).exists())
+
+
+
+
+class DbarSourceComparisonTests(unittest.TestCase):
+    def test_total_kinetic_energy_is_converted_to_yield_per_nucleon(self):
+        from unittest.mock import patch
+        from plotting import signal_plots
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)/'comparison.pdf'
+            for suffix, *_ in signal_plots.DBAR_COMPARISON_MODELS:
+                np.savetxt(Path(directory)/f'antideuterons_{suffix}_spectrum_pythia8.dat',
+                           [[-2., 3.], [-1., 4.]])
+            with patch.object(signal_plots, '_plot_yields', return_value=True) as plot:
+                self.assertTrue(signal_plots.dbar_source_comparison(directory, 'pythia8', 40., output))
+            curves = plot.call_args.args[0]
+            self.assertEqual(len(curves), 5)
+            for x, y, *_ in curves:
+                np.testing.assert_allclose(x, [.2, 2.])
+                np.testing.assert_allclose(y, np.array([3., 4.])/(x*np.log(10.)))
 
 
 if __name__ == '__main__':

@@ -139,6 +139,10 @@ double WF_probability(double sigma,double d,double q) {
 	return Prob;
 }
 
+// REVIEW: Removing method 31 means deleting this helper, its dispatch and
+// startup message, plus every _31 counter, histogram, fill, normalization and
+// output. Keep d and sigma for methods 2 and 3. Check external consumers of
+// antideuterons_GWF_pvalue_spectrum_pythia8.dat when retiring the output.
 double WF_SG_probability_pvalue(double Deltar, double Deltap, double sigma, double d) {
 	//cout << "In function " << sigma << "  " << d << endl;
 	double pigreek = 3.141592;
@@ -149,6 +153,9 @@ double WF_SG_probability_pvalue(double Deltar, double Deltap, double sigma, doub
 	return Prob;
 }
 
+// REVIEW: The dimensionful density prefactor can give a value above one at
+// small r and p. Check how to normalize a dimensionless coalescence probability
+// before interpreting rand() <= Prob_WF as a physical acceptance probability.
 double WF_SG_probability_PDF(double Deltar, double Deltap, double sigma, double d) {
 	double pigreek = 3.141592;
 	double d_GeV = d*5.0684; //GeV^-1
@@ -159,6 +166,9 @@ double WF_SG_probability_PDF(double Deltar, double Deltap, double sigma, double 
 	return Prob;
 }
 
+// REVIEW: Equality at r_max or p_max falls through without a return. The
+// bilinear indexing can also read past the final row/column when bin_r or
+// bin_p reaches the table dimensions, since a second grid point is accessed.
 double WF_Argonne_probability(double Deltar, double Deltap) {
 	double pigreek = 3.141592;
 	//double d_GeV = d*5.0684; //GeV^-1
@@ -217,6 +227,10 @@ double WF_Argonne_probability(double Deltar, double Deltap) {
 	}
 }
 
+// REVIEW: Both boost functions divide by beta^2. Handle a pair at rest or
+// use gamma^2/(gamma+1) for (gamma-1)/beta^2. The spatial separation here is
+// evaluated at the two boosted production times. Check whether the prescription
+// propagates the earlier particle to the later particle's rest-frame time.
 double sourcesize_function(double p_px,double p_py,double p_pz,double n_px,double n_py,double n_pz, double p_tt, double p_xx, double p_yy, double p_zz, double n_tt, double n_xx, double n_yy, double n_zz) {
     //xx,yy,zz are in fermi!!!
 	
@@ -401,6 +415,8 @@ int main(){
 	if(method_Dbar==3){//Gaussian Wigner function
   	  	cout << "Producing Dbar spectrum with method Gaussian Wigner function and parameters d= " << d <<  " fm, sigma= " << " fm" << endl;
   	}
+	// REVIEW: Standalone method 31 bypasses the source_size calculation below
+	// and uses a different value of d from comparison mode.
 	if(method_Dbar==31){//Gaussian Wigner function
   	  	cout << "Producing Dbar spectrum with method Gaussian Wigner (pvalue) function and parameters d= " << d <<  " fm, sigma= " << " fm" << endl;
   	}
@@ -512,6 +528,9 @@ int main(){
   		  int idap  = pythia.event[i].id();
   		  double eI  = log10((pythia.event[i].e()-pythia.event[i].m())/mDM);
 		  double checkpbar_mother = 0.;
+		  // REVIEW: This flag is initialized once per outer pbar but is only ever
+		  // set in the inner nbar loop. One rejected nbar can veto later eligible
+		  // partners. Evaluate the nbar veto separately for each pair.
 		  double checknbar_mother = 0.;
   		  //select photons
   		  if (idAbs == 22){
@@ -560,6 +579,12 @@ int main(){
   			  rest.fill(eI, eventWeight);
   		  }
   		  //THE PART BELOW IS RELATED TO THE ANTIDEUTERON SPECTRUM
+		  // REVIEW: Only the method-10 momentum-only output (Dbar_1) tests both
+		  // parent flags. Standalone method 1 uses the momentum cut without that
+		  // veto. Define one promptness test for both paths before comparing yields.
+		  // The current test checks only mother1() and its recorded lifetime.
+		  // Each deuteroncheck is per event, limiting each method to one accepted
+		  // pair per event rather than preventing reuse of individual nucleons.
 		  //if (idap == -2212 and deuteroncheck==0 and method_Dbar>0 and checkpbar_mother==0){
 		  if (idap == -2212 and deuteroncheck==0 and method_Dbar>0){
   			  for (int j = 0; j < pythia.event.size(); ++j){ //loop over the particles of the list (Not only Final ones)
@@ -603,6 +628,9 @@ int main(){
   					    	source_size = sourcesize_function(p_px,p_py,p_pz,n_px,n_py,n_pz,p_tt,p_xx,p_yy,p_zz,n_tt,n_xx,n_yy,n_zz);
   					  }
 					  
+					  // REVIEW: The function takes sigma before d (as in the method 10
+					  // calls). Here those arguments are reversed, affecting standalone
+					  // method 2's distance cut and the Gaussian methods' probability.
 					  if(method_Dbar!=10 and method_Dbar!=5){
   					  	double D_E = coalescence_function(p_px,p_py,p_pz,n_px,n_py,n_pz,pcoalescence,source_size,d,sigma,method_Dbar);
 						
@@ -741,6 +769,9 @@ int main(){
     cout << endl;
     cout << endl;
 	cout << "###########################################################################"<< endl;
+    // REVIEW: These printed multiplicities divide raw counts by the requested
+    // maxevent. Early EOF, maxevent <= 0, or non-unit event weights make them
+    // inconsistent with the spectra, which are normalized by sumWeights.
     cout << "Multiplicity" << endl;
 	
     if(method_Dbar!=10 and method_Dbar!=0){

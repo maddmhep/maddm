@@ -175,7 +175,7 @@
    %(dbar_phi)s = dbar_phi # GV; fallback for charged fluxes without a pbar model-point fit
    %(dbar_plot)s = dbar_plot
    %(cr_halo_profile)s = cr_halo_profile # NFW, Einasto, Burkert; pbar and Dbar
-   %(cr_propagation_scheme)s = cr_propagation_scheme # QUAINT, BIG, SLIM
+   %(cr_propagation_scheme)s = cr_propagation_scheme # QUAINT, BIG, SLIM, USER (propagation_card.dat, flux_earth)
    %(cr_propagation_set)s = cr_propagation_set # MIN, MED, MAX
    %(pbar_secondary_file)s = pbar_secondary_file # auto BIG/QUAINT/SLIM secondary, or explicit IS file
 
@@ -187,7 +187,7 @@
    %(vave_indirect_pbar)s = vave_indirect_pbar # legacy fixed mode only, v/c
    %(pbar_phi_min)s = pbar_phi_min # GV
    %(pbar_phi_max)s = pbar_phi_max # GV
-   %(pbar_pivot)s = pbar_pivot # GeV, IS secondary tilt pivot
+   %(pbar_pivot)s = pbar_pivot # GV, IS secondary rigidity tilt pivot
    %(pbar_rigidity_min)s = pbar_rigidity_min # GV
    %(pbar_rigidity_max)s = pbar_rigidity_max # GV, negative means all
    %(pbar_table_convention)s = pbar_table_convention # explicit native source convention
@@ -282,7 +282,7 @@
    %(only_two_body_decays)s = only_two_body_decays
 
 # Amount of output to store in scan mode
-   %(save_output)s       = save_output ! off, all, spectra
+   %(save_output)s       = save_output ! off: summaries, JSON and MW velocities; all: full output; spectra: full output except pbar, Dbar and GCE comparison PDFs
 
 #
 # Integration precision parameters (relic and indirect --inclusive--)

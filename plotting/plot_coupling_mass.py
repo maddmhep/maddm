@@ -30,28 +30,18 @@ import numpy as np
 
 DELTA95 = 2.705543454095404
 
-# Deliberately separated hues; continuous curves use solid/dashed line styles.
-CURVE_COLORS = ('#0072B2', '#D55E00', '#009E73', '#CC79A7', '#6F3C9F',
-                '#E69F00', '#56B4E9', '#8C564B', '#444444', '#B2A000',
-                '#E7298A', '#00A6A6', '#A65628', '#5F8A30', '#A23B72', '#7B83CC')
-
-
-CURVE_LINESTYLES = ('-', '--', '-.', ':')
-
-
-def curve_style(index):
-    if index < len(CURVE_COLORS):
-        color = CURVE_COLORS[index]
-    else:
-        import colorsys
-        rgb = colorsys.hsv_to_rgb(((index-len(CURVE_COLORS))*.61803398875+.07)%1., .72, .72)
-        color = '#'+''.join('%02x' % round(255*channel) for channel in rgb)
-    return color, None
+if __package__:
+    from .maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend
+else:
+    try:
+        from maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend
+    except ModuleNotFoundError:
+        from plotting.maddm_plot_style import FIGSIZE, LINEWIDTH, MARKERSIZE, CURVE_COLORS, CURVE_LINESTYLES, curve_style, plot_style, style_axes, compact_legend
 
 
 def read_scan(path):
     """Read numbered headers, retaining run identifiers and status fields."""
-    header, rows = {}, []
+    header, rows, mode = {}, [], None
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):
         line = line.strip()
         match = re.match(r'^#\s*\[(\d+)\]\s*:\s*(.+?)\s*$', line)
@@ -60,6 +50,8 @@ def read_scan(path):
             if i in header or name in header.values():
                 raise ValueError(f'Duplicate header at line {number}')
             header[i] = name
+        elif line.startswith('# indirect_mode = '):
+            mode = line.split('=', 1)[1].strip()
         elif line and not line.startswith('#'):
             rows.append((number, line.replace(r'\t', '\t').split()))
     if not header or not rows:
@@ -76,6 +68,8 @@ def read_scan(path):
             columns[header[i]] = np.array([float(v.replace('D', 'e').replace('d', 'e')) for v in raw])
         except ValueError:
             columns[header[i]] = np.array(raw)
+    if mode:
+        columns['indirect_mode'] = np.full(len(rows), mode)
     return columns
 
 
@@ -100,24 +94,6 @@ def choose(columns, candidates):
         if value is not None and np.any(np.isfinite(positive(value))):
             return key
     return None
-
-
-def plot_style(show=False):
-    import matplotlib
-    if not show:
-        matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.size': 11, 'pdf.fonttype': 42, 'savefig.dpi': 600})
-    return plt
-
-
-def style_axes(ax, xlabel, ylabel):
-    ax.set_xscale('log', base=10)
-    ax.set_yscale('log', base=10)
-    ax.set(xlabel=xlabel, ylabel=ylabel)
-    ax.grid(which='major', alpha=.32)
-    ax.grid(which='minor', alpha=.11)
-    ax.tick_params(which='both', direction='in', top=True, right=True)
 
 
 def save_figure(plt, fig, path, show=False):
@@ -276,12 +252,13 @@ def sort_scan(columns, mass_column=None):
     return mass_column, mass[order], {k: np.asarray(v)[order] for k,v in columns.items()}
 
 
-def mass_label(column):
+def mass_label(column, columns=None):
     if column.lower().startswith('mass#'):
-        return 'Mass [GeV] ('+column+')'
-    if column.lower() in ('mass', 'mdm', 'mchi'):
-        return r'Dark matter mass $m_{\rm DM}$ [GeV]'
-    return column
+        if columns is not None and sum(key.lower().startswith('mass#') for key in columns) > 1:
+            return 'Mass [GeV] ('+column+')'
+    elif column.lower() not in ('mass', 'mdm', 'mchi'):
+        return column
+    return r'DM mass $m_\chi$ [GeV]'
 
 
 def scan_slices(columns, axis=None, select=None, group_by=None):
@@ -421,7 +398,7 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         key = column[len('R_DD_'):] if column.startswith('R_DD_') else column
         add(key, column, 1., dd_nucleon_power, in_envelope)
         targets[key] = column
-        dd_lines.append((key, label, '#777777', '--' if in_envelope else ':'))
+        dd_lines.append((key, label, None, CURVE_LINESTYLES[len(dd_lines)%len(CURVE_LINESTYLES)]))
 
     electron_limits = [key for key in cols if key.startswith('lim_sigma_e_')]
     if electron_limit_column is not None and numeric(cols, electron_limit_column) is None:
@@ -451,9 +428,8 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
         include = envelope_choice.get(limit_key, True)
         add(key, 'sigma_e', numeric(cols, limit_key), dd_electron_power, include)
         targets[key] = limit_key
-        dd_lines.append((key, electron_label(limit_key),
-                         ['#a12b89', '#cc72b2', '#7353a6', '#2f7f8a', '#b0702a'][index % 5],
-                         ':' if limit_key.endswith('_rescaled') else '-.'))
+        dd_lines.append((key, electron_label(limit_key), None,
+                         CURVE_LINESTYLES[(index+int(limit_key.endswith('_rescaled'))) % len(CURVE_LINESTYLES)]))
     # where the selected member of a pair has no limit (e.g. DAMIC-M rescaled below 2 MeV) the other one enters the
     # envelope at that mass (stored as electron_<experiment>_fallback); not where it is -2, no sensitivity of the
     # experiment in the halo of the card
@@ -476,7 +452,28 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
     pbar_limit = choose(cols, ['AMS02_pbar_sigmav_UL95','AMS02_pbar_sigmav'])
     add('dwarfs', fermi_rate, numeric(cols, 'Fermi_sigmav'), id_power, True)
     add('pbar', pbar_rate, numeric(cols, pbar_limit), id_power, True)
-    _, best, minus, plus, upper, methods, notes = gce_limits(cols,len(x),runs_dir,upper_column=gce_upper_column)
+    if __package__:
+        from .plot_sigmav_limits import strongest_channel_limits
+    else:
+        try:
+            from plot_sigmav_limits import strongest_channel_limits
+        except ImportError:
+            from plotting.plot_sigmav_limits import strongest_channel_limits
+    for experiment in ('dwarfs', 'pbar'):
+        if np.isfinite(curves[experiment]).any():
+            continue
+        rate, upper = strongest_channel_limits(cols, experiment, runs_dir=runs_dir)
+        if upper is not None:
+            rate_key = experiment+'_model_total_rate'
+            cols[rate_key] = rate
+            targets[experiment] = 'Strongest individual bound at fixed branching fractions'
+            add(experiment, rate_key, upper, id_power, True)
+    rate_only = (np.all(cols.get('indirect_mode', ['']) == 'sigmav')
+                 or ('indirect_mode' not in cols and any(k.startswith('AMS02_pbar_limit#') for k in cols)
+                     and pbar_limit is None))
+    gce_columns = {} if rate_only else cols
+    _, best, minus, plus, upper, methods, notes = gce_limits(
+        gce_columns,len(x),runs_dir,upper_column=gce_upper_column)
     add('gce_best', gce_rate, best, id_power)
     add('gce_lo68', gce_rate, best-minus, id_power)
     add('gce_hi68', gce_rate, best+plus, id_power)
@@ -525,56 +522,59 @@ def _generate(input_path, *, outdir=None, mass_column=None, coupling=None, coupl
 
     if usable:
         plt = plot_style(show)
-        fig, ax = plt.subplots(figsize=(9.4,6.4),constrained_layout=True)
+        fig, ax = plt.subplots(figsize=FIGSIZE,constrained_layout=True)
         plotted_styles = []
-        def draw(key,label,color,ls='-',lw=1.6):
+        def draw(key,label,color,ls='-',lw=LINEWIDTH):
             y = curves[key]
             if np.isfinite(y).any():
-                color, marker = curve_style(len(plotted_styles))
-                ls = CURVE_LINESTYLES[len(plotted_styles) % len(CURVE_LINESTYLES)]
+                marker = 'o' if np.isfinite(y).sum() == 1 else None
+                if color is None:
+                    used = {style['color'] for style in plotted_styles}
+                    color = next((hue for hue in CURVE_COLORS if hue not in used),
+                                 curve_style(len(plotted_styles))[0])
                 plotted_styles.append(dict(curve=key,color=color,marker=marker,linestyle=ls))
-                ax.plot(x,y,marker=None,lw=lw,label=label,color=color,ls=ls)
-        for key, label, color, linestyle in dd_lines:
-            draw(key, label, color, linestyle)
-        draw('dwarfs','Fermi-LAT dwarfs','#654c9c','--')
-        draw('pbar','AMS-02 antiprotons','#bd412f','-.')
-        draw('gce_best','GCE best fit','#278559','-')
+                ax.plot(x,y,marker=marker,ms=MARKERSIZE,lw=lw,label=label,color=color,ls=ls)
+        draw('dwarfs','Fermi-LAT dwarfs','#0077BB','-')
+        draw('pbar','AMS-02 antiprotons','#882255','--')
+        draw('gce_best','GCE best fit','#007F69','-.')
         valid = np.isfinite(curves['gce_lo68']) & np.isfinite(curves['gce_hi68'])
         if valid.any() and not repeated:
-            band_color = next((style['color'] for style in plotted_styles if style['curve']=='gce_best'), '#009E73')
+            band_color = next((style['color'] for style in plotted_styles if style['curve']=='gce_best'), '#C45A00')
             ax.fill_between(x,curves['gce_lo68'],curves['gce_hi68'],where=valid,alpha=.14,color=band_color,
                             label=r'GCE fixed-mass $\Delta\chi^2=1$')
         if np.isfinite(curves['gce_ul95']).any():
             approximate = methods=='quadratic_approx'
             curves['gce_exact_plot'] = np.where(~approximate,curves['gce_ul95'],np.nan)
             curves['gce_approx_plot'] = np.where(approximate,curves['gce_ul95'],np.nan)
-            draw('gce_exact_plot','GCE upper limit','#278559','--')
-            draw('gce_approx_plot','GCE upper limit (approx.)','#278559',':')
+            draw('gce_exact_plot','GCE upper limit','#C45A00',':')
+            draw('gce_approx_plot','GCE upper limit (approx.)','#6F54A3',(0,(6,2,1,2)))
             del curves['gce_exact_plot'],curves['gce_approx_plot']
-        draw('relic_target',r'Reference from $\langle\sigma v\rangle(x_f)$','#65574e','--',1.9)
+        draw('relic_target',r'Reference from $\langle\sigma v\rangle(x_f)$','#65574e','--',LINEWIDTH)
+        for key, label, color, linestyle in dd_lines:
+            draw(key, label, color, linestyle)
         if np.isfinite(envelope).any() and not repeated:
-            first = True
-            for segment in sections:
-                if np.isfinite(envelope[segment]).any():
-                    ax.plot(x[segment], envelope[segment], '-', lw=2.3, color='#181b20',
-                            label='Strongest available upper bound' if first else None)
-                    first = False
-            style_axes(ax,mass_label(mass_column),'')
+            if not rate_only or set(upper_keys)-{'dwarfs', 'pbar'}:
+                first = True
+                for segment in sections:
+                    if np.isfinite(envelope[segment]).any():
+                        ax.plot(x[segment], envelope[segment], '-', lw=LINEWIDTH, color='#181b20',
+                                label='Strongest upper bound' if first else None)
+                        first = False
+            style_axes(ax,mass_label(mass_column, cols),'')
             ax.autoscale_view()
             ymin,ymax = ax.get_ylim()
             for segment in sections:
                 ax.fill_between(x[segment],envelope[segment],ymax,where=np.isfinite(envelope[segment]),
                                 color='#445264',alpha=.08,zorder=0)
             ax.set_ylim(ymin,ymax)
-        axis_label = xlabel or mass_label(mass_column)
+        axis_label = xlabel or mass_label(mass_column, cols)
         if np.isfinite(curves['relic_target']).any():
             axis_label += '\nFreeze-out target approximate near resonances and thresholds.'
         style_axes(ax,axis_label,r'Coupling ratio $g/g_{\rm ref}$' if normalized else r'Coupling $g$')
         if any(key.startswith(('SigmaN_fog_', 'R_fog')) for key in curves if np.isfinite(curves[key]).any()):
-            fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O’Hare (2021), arXiv:2109.03116\n'
+            fig.supxlabel('NeutrinoFog: github.com/cajohare/NeutrinoFog; O\'Hare (2021), arXiv:2109.03116\n'
                           'Xe reference boundary; not an exclusion', fontsize=7)
-        ax.set_title('Coupling constraints from a fixed-shape rescaling'+('\n'+context if context else ''))
-        ax.legend(frameon=False,fontsize=8.5,ncol=2,loc='best')
+        compact_legend(ax, context or None, fontsize=11)
         save_figure(plt,fig,Path(str(prefix)+'.pdf'),show)
     meta = {'reference_coupling':coupling,'coupling_column':coupling_column,'axis_is_g_over_gref':normalized,
             'mass_column':mass_column,'other_mass_columns':mass_columns, 'input_parameters':input_parameters,

@@ -12,6 +12,7 @@ import shutil
 import shlex
 import sys
 import sysconfig
+import tempfile
 
 
 # MadDM shortcuts may also be entered as `add process <shortcut>`.
@@ -42,6 +43,45 @@ def closed_subprocesses(directory):
     except OSError:
         pass
     return []
+
+
+def write_precise_mass_include(writer, card, output, ident, default, *args, **kwargs):
+    """Preserve the SLHA masses used to compute MadDM's nonrelativistic beams."""
+    output = Path(output)
+    mass_variables = {}
+    for line in Path(ident).read_text().splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0].lower() == 'mass':
+            try:
+                mass = card['mass'].get((int(fields[1]),)).value
+            except KeyError:
+                continue  # Keep MadEvent's fallback for an omitted SLHA mass.
+            mass_variables[fields[2].lower()] = float(mass)
+
+    # Stage beside the real include so MadEvent still finds MODEL/input.inc.
+    fd, filename = tempfile.mkstemp(prefix='.maddm-param-', dir=output.parent)
+    os.close(fd)
+    temporary = Path(filename)
+    try:
+        result = writer(card, str(temporary), ident, default, *args, **kwargs)
+        lines = []
+        for line in temporary.read_text().splitlines(keepends=True):
+            left, separator, literal = line.partition('=')
+            name = left.strip().lower()
+            if separator and name in mass_variables:
+                value = format(mass_variables[name], '.16e').replace('e', 'd')
+                start = left + '= '
+                line = start + value + '\n' if len(start + value) <= 72 else start + '\n     & ' + value + '\n'
+            lines.append(line)
+        precise = ''.join(lines).encode()
+        if not output.is_file() or output.read_bytes() != precise:
+            temporary.write_bytes(precise)
+            temporary.chmod(0o644)
+            temporary.replace(output)
+        return result
+    finally:
+        temporary.unlink(missing_ok=True)
+        Path(filename+'.tmp').unlink(missing_ok=True)
 
 
 def reweight_search_path(tools_bin=None):

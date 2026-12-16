@@ -1,13 +1,42 @@
 """Optional figures and a file guide for an individual MadDM run."""
+import hashlib
 import logging
 from pathlib import Path
 import shutil
 
 
 logger = logging.getLogger('madgraph.plugin.maddm')
-PLOTTERS = ('plot_sigmav_limits.py', 'plot_coupling_mass.py')
+PLOTTERS = ('plot_sigmav_limits.py', 'plot_coupling_mass.py', 'maddm_plot_style.py')
+
+# Known distributed copies can be refreshed without replacing user scripts.
+_PREVIOUS_PLOTTERS = {
+    'plot_sigmav_limits.py': {
+        'acd662fe86c1cf585b8d7a869930dab21fe80bf98b732c6af82b0978c13e7978',
+        '7bc0ab3b1dd9d68a441e4cd0d8910595f7435af2d907397ce701c90c53ea4847',
+        '4d56bce406c80624f5cdb1e1a9040a3abb31d029eb694261715b9738c3f4a178',
+        '86a104ea31c71a0776f089330e35de8bfcd8b79aa65c8f37fedfdf82cac4b479',
+        '1e49050132498eabf2f5d03bb43f8e2a492a880c7d29b438d7094c69676269a9',
+        'a4709c9af54f0d6f349e625639e2381a3b28e9fa29af96aa97bf2d64f06325d8',
+    },
+    'plot_coupling_mass.py': {
+        'dda4e278ff65d21e2685d21cbfa037ab0b1ec1a5a9ad41a5f8cd580e6df79283',
+        '42e206ccef32713c2650b4aa49bcb8b04160b2d8bdb3fd7fab6c13c44345a24a',
+        '994daa1d093a2404c153600bff38ddb18ea9e182dd96cfd0b79b3b6a0930f43b',
+        'ea6a7b735781d363ee44468fd1a59ef2a788f7d3b5580c154697443fd206dee1',
+    },
+    'maddm_plot_style.py': {
+        '9e130caf5be6096b70318735fbdabdc1eff2fdf69f7ef8640851bf371a650e5f',
+        '30327937e2cde189381acabf64df17d6b0ab33b342a4191e9364bcbd0456a92d',
+        'd3c2f91a1d4155bc3e5be81c72990eab012262573f87c092b78c4c8bc04591aa',
+        '3991db7a884bfcb4723c9f52f708dbeb14b3a0149574a89bd2b21101b35c42e7',
+    },
+}
+
 
 FILE_GUIDE = (
+    ('Relic_density.*', 'Relic abundance and freeze-out observables, with the abundance of this point against the reference value.'),
+    ('DD_electron_limits.json', 'DM-electron cross section, published and rescaled limits, and event-ratio diagnostics.'),
+    ('Gamma_line_limits.json', 'Gamma-ray line search results and single-channel cross section limits.'),
     ('MadDM_results.txt', 'Main results: relic abundance, rates, cross sections and limits for the enabled analyses.'),
     ('maddm_card.dat', 'Settings used for this run. `rhoDM` is the local DM density in GeV/cm³, shared by direct detection and the Milky Way signals.'),
     ('maddm.out', 'Raw output from the MadDM calculation, useful for troubleshooting.'),
@@ -27,12 +56,15 @@ FILE_GUIDE = (
     ('Halo_velocity.json', 'Local density and velocity distribution settings for the Galactic annihilation rates.'),
     ('MW_relative_speed.dat', 'Relative speeds and quadrature weights for the Milky Way annihilation average.'),
     ('*_spectrum_*.dat', 'Source yields per annihilation: log10(x), dN/dlog10(x), and uncertainties when available, with x = kinetic energy / DM mass.'),
+    ('antideuteron_source_comparison.pdf', 'Antideuteron yields per GeV/n for the five coalescence models in Pythia comparison mode.'),
     ('source_spectra.pdf', 'Source yields for photons, available neutrino flavors, antiprotons, positrons and antideuterons. These are production spectra, before propagation or solar modulation.'),
     ('*_dphide_*.dat', 'Target-integrated differential photon or neutrino flux at Earth; see the file header for units.'),
-    ('CosmiXsPPPC_*_flux_earth.dat', 'Propagated antiproton or antideuteron fluxes; the column names distinguish interstellar and top-of-atmosphere predictions and their components.'),
-    ('CosmiXsPPPC_flux_earth.json', 'Propagation settings, table selections and status for charged fluxes at Earth.'),
-    ('Fermi_dSph_limits.json', 'Combined Fermi-LAT dwarf likelihood, annihilation limit and the names of the dwarfs used.'),
+    ('propagation_card.dat', 'Galactic propagation settings used for this run.'),
+    ('*_flux_earth.dat', 'Local interstellar and top-of-atmosphere antiproton or antideuteron fluxes. The filename identifies the injection method.'),
+    ('CosmiXsPPPC_flux_earth.json', 'Propagation inputs, settings and status for charged fluxes at Earth.'),
+    ('Fermi_dSph_limits.json', 'Fermi-LAT dwarf limits by channel in rate-only runs, or a combined likelihood and its target list in spectrum runs.'),
     ('AMS02_pbar_limits.json', 'Antiproton constraint, fit status and diagnostics. A rate-only run can report precomputed limits by channel.'),
+    ('AMS02_pbar_channel_limits.dat', 'Model partial rates and their precomputed AMS-02 antiproton bounds.'),
     ('AMS02_pbar_*', 'Antiproton flux comparisons and supporting data, when a flux fit is available.'),
     ('AMS02_dbar_events.*', 'Antideuteron event forecasts and calculation status for the AMS-02 and GAPS energy windows.'),
     ('AMS02_dbar_*', 'Antideuteron flux tables and sensitivity figure, when available.'),
@@ -43,7 +75,7 @@ FILE_GUIDE = (
 
 
 def copy_scan_plotters(output_directory):
-    """Put both plotting scripts next to scan tables, preserving local edits."""
+    """Put the plotters and their style next to scan tables, preserving local edits."""
     source = Path(__file__).resolve().parent / 'plotting'
     for name in PLOTTERS:
         target = Path(output_directory) / name
@@ -51,7 +83,22 @@ def copy_scan_plotters(output_directory):
             with (source / name).open('rb') as inp, target.open('xb') as out:
                 shutil.copyfileobj(inp, out)
         except FileExistsError:
-            pass
+            if target.is_file() and not target.is_symlink():
+                digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                if digest in _PREVIOUS_PLOTTERS.get(name, ()):
+                    shutil.copyfile(source / name, target)
+
+
+def keep_summary_files(directory):
+    """Remove generated working files while preserving the run directory."""
+    for path in Path(directory).iterdir():
+        if path.name in ('MadDM_results.txt', 'MW_relative_speed.dat') or (
+                path.suffix == '.json' and path.is_file()):
+            continue
+        if not path.is_symlink() and path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
 
 
 def write_run_readme(directory):
@@ -85,11 +132,13 @@ def write_run_readme(directory):
     (directory / 'README.md').write_text(header + '\n'.join(rows) + '\n', encoding='utf-8')
 
 
-def write_run_products(directory, *, recoil, source_method=None):
+def write_run_products(directory, *, recoil, source_method=None, dbar_mass=None):
     directory = Path(directory)
     if not directory.is_dir():
         return
     plots = []
+    if (directory / 'Relic_density.json').is_file():
+        plots.append(('Relic_density.pdf', 'relic_density_plot', (directory / 'Relic_density.json',)))
     if recoil and (directory / 'dRdE_nucleon.dat').is_file():
         plots.append(('dRdE_nucleon.pdf', 'recoil_rates_plot', (directory / 'dRdE_nucleon.dat',)))
     if recoil and (directory / 'DD_limits.json').is_file():
@@ -98,6 +147,9 @@ def write_run_products(directory, *, recoil, source_method=None):
         plots.append(('dRdE_electron.pdf', 'electron_recoil_rates_plot', (directory / 'dRdE_electron.dat',)))
     if source_method and any(directory.glob('*_spectrum_' + source_method + '.dat')):
         plots.append(('source_spectra.pdf', 'source_spectra_plot', (directory, source_method)))
+        if dbar_mass is not None:
+            plots.append(('antideuteron_source_comparison.pdf', 'dbar_source_comparison',
+                          (directory, source_method, dbar_mass)))
     for name, plotter, args in plots:
         try:
             try:

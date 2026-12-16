@@ -3,14 +3,16 @@
 Run outputs and scan plots
 ==========================
 
-Each completed run has a ``MadDM_results.txt`` and a short
-``README.md`` listing the outputs that were produced. For scans,
-``save_output = off`` keeps the main summary and applicable JSON
-results. ``spectra`` also keeps the available indirect spectra and
-figures. ``all`` also keeps the detailed recoil products and event
-samples. The retention mode does not change the numerical scan results.
+MadDM keeps a directory for every completed point, including in scans.
+``save_output = off`` keeps ``MadDM_results.txt``, the applicable JSON
+results, and Milky Way velocity files. ``all`` keeps all available
+outputs. ``spectra`` also keeps the tables, recoil and relic-density
+plots, source spectra and their plots, and event samples. The three
+per-run pbar, Dbar and GCE comparison PDFs are produced with ``all``.
+Both ``all`` and ``spectra`` include a ``README.md`` listing the files.
+The numerical scan results are the same in all three modes.
 
-Direct detection runs write the
+With ``all`` or ``spectra``, direct detection runs write the
 recoil spectra, one column per target selected in the ``maddm_card``:
 ``dRdE_nucleon.dat`` (nuclear recoils, ``direct_nucleon_targets``) and
 ``dRdE_electron.dat`` (electron recoils, ``direct_electron_targets``;
@@ -78,10 +80,12 @@ rates, and antideuteron counts. For nuclear recoils it plots the ratios
 exclusion threshold :math:`R=1`, the four cross sections of the
 model, and the cross sections against the limits rescaled to the model,
 :math:`\sigma_X/R` (``dd_comparison``); scan tables written before the
-ratios get no DM-nucleon plots. It can locate the
-lowest chi-square GCE point and integrate the saved source spectra
-for multiplicities. For multiplicities, retain spectra during the
-scan. Missing observables are omitted.
+ratios get no DM-nucleon plots. The GCE scan figures include the
+best-fit annihilation cross section by mass, the mass profile of the
+fit statistic, and the best-fit photon spectrum. The spectrum figure
+requires the best-fit point's ``GCE_spectrum.dat``, retained with
+``all`` or ``spectra``. These two modes also retain the source spectra
+needed to calculate multiplicities. Missing observables are omitted.
 
 ``plot_coupling_mass.py`` combines available direct-detection,
 indirect-detection and relic-density information on a mass versus

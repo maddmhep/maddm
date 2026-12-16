@@ -1,12 +1,13 @@
 {
-  "generated_utc": "2026-10-22T09:01:39.841380+00:00",
-  "fingerprint": "38f411dca5119fbe7a8163b9058e84d2ade1930ebf79e381f41569381b48240e",
+  "generated_utc": "2026-12-15T09:21:08.675689+00:00",
+  "fingerprint": "f601947fd7f03680d060959f8da97c4cb5fdcd9de73b5f530ecc8d71ab285d58",
   "calculation": {
     "input_and_core_sha256": {
-      "ams02_pbar/core.py": "8762859bd9de7e0ddc6ebedcaad5b640d51cbaefe2ff811240fbdbcd761812cd",
       "ams02_pbar/data/pbar_ams02.txt": "ef006d73836073af2be5975109629461119a66da5829e9e7d8c729cf4f575ebc",
-      "ams02_pbar/data/secondary_QUAINT_IS.txt": "0e9518a6ecfec430f31a7173179c4b48fed364f096529d2a05528376558590fe",
-      "ams02_pbar/data/pbar_flux_QUAINT_MED_NFW.dat": "1219d8a43d44c32831fdb15accfb7ffe504b4cdcf64bcff2b31b41b4baf39931"
+      "ams02_pbar/data/secondary_QUAINT_IS.txt": "062ac43d4cf71bd41fbba059d6cd8eb4315093e3b1a77e6bc5731377ecbf1bcc",
+      "ams02_pbar/data/pbar_flux_QUAINT_MED_NFW.dat": "1219d8a43d44c32831fdb15accfb7ffe504b4cdcf64bcff2b31b41b4baf39931",
+      "indirect/pbar/core.py": "99415f92bc9580d1131c5e6f1f6d5a24d39f9bea4576921420e1a342d062915e",
+      "indirect/profile_stats.py": "c566a00e2369d677c2d2d4c0a425ba4a4300909bee15164121ef19dff87da2b0"
     },
     "config": {
       "norm_bounds": [
@@ -28,7 +29,11 @@
     },
     "rho_local_GeVcm3": 0.4,
     "source_factor": 1.0,
-    "branching": "one channel with branching fraction exactly one"
+    "branching": "one channel with branching fraction exactly one",
+    "secondary": "ExpData/AMS02_pbar/secondary_QUAINT_IS.txt",
+    "signal": "NFW / QUAINT-MED CosmiXsPPPC",
+    "evaluator": "batched PCHIP and cached exact-phi flux profiles",
+    "secondary_tilt": "(R_IS / 10 GV)^delta after reshaping the IS secondary and before solar modulation"
   },
   "n_channels": 19,
   "n_mass_nodes": 64,
@@ -104,7 +109,7 @@
   "no_signal_cases": 84,
   "failed_cases": 0,
   "complete": true,
-  "max_delta_chi2_residual": 1.9152828079072037e-07,
+  "max_delta_chi2_residual": 2.494114839102224e-07,
   "channel_filenames": {
     "ee": "MadDM_AMS02_pbar_Limit_ee.txt",
     "mumu": "MadDM_AMS02_pbar_Limit_mumu.txt",
@@ -205,7 +210,7 @@
     }
   },
   "errors": [],
-  "python": "3.12.14",
+  "python": "3.12.16",
   "versions": {
     "numpy": "2.3.5",
     "scipy": "1.17.0"

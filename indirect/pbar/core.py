@@ -4,6 +4,7 @@ Fluxes entering the likelihood are per GV, per m^2, per s, per sr.
 The only runtime dependencies are NumPy and SciPy. No import-time fits or I/O.
 """
 from dataclasses import dataclass, asdict
+from functools import lru_cache
 from itertools import product
 from pathlib import Path
 import gzip
@@ -11,12 +12,13 @@ import hashlib
 import math
 
 import numpy as np
-from scipy.interpolate import PchipInterpolator
+from scipy.interpolate import PchipInterpolator, PPoly
 from scipy.optimize import minimize, minimize_scalar, brentq
 
 MP = 0.9382720813  # GeV; |Z|=A=1 for antiprotons
 SIGMAV_REF = 3.e-26  # cm^3 s^-1, native table normalization
 from .. import cr_config
+from ..profile_stats import UPPER_LIMIT_Q95
 
 DATA_DIR = cr_config.ROOT / 'ExpData' / 'AMS02_pbar'
 CHANNELS = tuple('ee mumu tautau nu_e_nu_e nu_mu_nu_mu nu_tau_nu_tau uu dd ss cc bb tt AA gg WW ZZ hh AZ hZ'.split())
@@ -96,6 +98,47 @@ class Spectrum:
         w = (x-self.x[j]) / (self.x[j+1]-self.x[j])
         linear = (1-w)*self.flux[j] + w*self.flux[j+1]
         return np.where(zero, linear, y)
+
+
+class _SpectrumMixture:
+    """Evaluate existing channel splines and slopes together on a common grid."""
+
+    def __init__(self, components):
+        self.components = tuple(components)
+        self.weights = None
+        if not self.components:
+            return
+        weights, spectra = zip(*self.components)
+        if not all(type(item) is Spectrum for item in spectra):
+            return
+        self.knots = spectra[0].x
+        if not all(np.array_equal(item.x, self.knots) for item in spectra):
+            return
+        self.weights = np.asarray(weights)
+        self.energy = spectra[0].energy
+        self.flux = np.column_stack([item.flux for item in spectra])
+        self.interpolator = PPoly(np.stack([item._ip.c for item in spectra], axis=-1),
+                                  self.knots, extrapolate=False)
+        self.slope = self.interpolator.derivative()
+
+    def value_and_derivative(self, energies):
+        if self.weights is None:
+            return (sum(weight*spectrum(energies) for weight, spectrum in self.components),
+                    sum(weight*spectrum.derivative(energies) for weight, spectrum in self.components))
+        lo, hi = self.energy[0], self.energy[-1]
+        if (np.any(~np.isfinite(energies)) or np.any(energies < lo*(1-1.e-13))
+                or np.any(energies > hi*(1+1.e-13))):
+            raise ValueError(f'Energy outside spectrum [{lo:g}, {hi:g}] GeV')
+        x = np.log(np.clip(energies, lo, hi))
+        j = np.clip(np.searchsorted(self.knots, x, side='right')-1, 0, len(self.knots)-2)
+        dx = (self.knots[j+1]-self.knots[j])[:, None]
+        f0, f1 = self.flux[j], self.flux[j+1]
+        w = (x-self.knots[j])[:, None]/dx
+        zero_interval = (f0 == 0) | (f1 == 0)
+        interpolated = np.exp(self.interpolator(x))
+        values = np.where(zero_interval, (1-w)*f0+w*f1, interpolated)
+        slopes = np.where(zero_interval, (f1-f0)/dx, interpolated*self.slope(x))
+        return values @ self.weights, (slopes @ self.weights)/energies
 
 
 class DMTemplate:
@@ -196,10 +239,10 @@ class FitConfig:
     norm_bounds: tuple = (0.8, 1.2)
     slope_bounds: tuple = (-0.1, 0.1)
     phi_bounds_GV: tuple = (0., 2.)
-    pivot_GeV: float = 10.
+    pivot_GeV: float = 10.  # Legacy field name for the interstellar rigidity pivot in GV.
     rigidity_min_GV: float = 0.
     rigidity_max_GV: float = math.inf
-    delta_chi2: float = 2.705543454095404  # one-sided asymptotic 95%
+    delta_chi2: float = UPPER_LIMIT_Q95
 
     def __post_init__(self):
         for b in (self.norm_bounds, self.slope_bounds, self.phi_bounds_GV):
@@ -269,10 +312,40 @@ class Likelihood:
     def components(self, template, sigmav_cm3s, norm, slope, phi_GV):
         c = self.config
         t_is = self.t + phi_GV
-        # Deform the IS secondary, then modulate; evaluate tilt at T_IS.
-        sec = norm * force_field(self.secondary, self.t, phi_GV) * (t_is/c.pivot_GeV)**slope
+        # Deform at interstellar rigidity, then modulate both components.
+        sec = norm * force_field(self.secondary, self.t, phi_GV) * (np.sqrt(t_is*(t_is+2*MP))/c.pivot_GeV)**slope
         dm = np.zeros_like(sec) if sigmav_cm3s == 0 else sigmav_cm3s/SIGMAV_REF * force_field(template, self.t, phi_GV)
         return sec*self.jacobian, dm*self.jacobian
+
+    def _flux_at_phi(self, template):
+        """Cache exact phi-dependent quantities for the current spectral template."""
+        cache = getattr(self, '_phi_cache', None)
+        if cache is not None and cache[0] is template:
+            return cache[1]
+
+        secondary = _SpectrumMixture([(1., self.secondary)])
+        t, jacobian, pivot = self.t, self.jacobian, self.config.pivot_GeV
+        numerator = t*(t+2*MP)
+        # profile() also accepts externally supplied callable templates.
+        dm = (_SpectrumMixture(template.components).value_and_derivative
+              if type(template) is DMTemplate else lambda e: (template(e), template.derivative(e)))
+
+        @lru_cache(maxsize=512)
+        def at(phi, zero_rate):
+            shifted = t+phi
+            ratio = np.sqrt(shifted*(shifted+2*MP))/pivot
+            pre = numerator/(shifted*(shifted+2*MP))
+            loss = 1/shifted+1/(shifted+2*MP)
+            sec_flux, sec_grad = secondary.value_and_derivative(shifted)
+            if zero_rate:
+                dm_flux = dm_grad = np.zeros_like(shifted)
+            else:
+                dm_flux, dm_grad = dm(shifted)
+            return (ratio, np.log(ratio), loss, pre*sec_flux*jacobian,
+                    pre*sec_grad*jacobian, pre*dm_flux*jacobian, pre*dm_grad*jacobian)
+
+        self._phi_cache = template, at
+        return at
 
     def profile(self, template, sigmav_cm3s, *, extra_starts=()):
         """Re-fit the nuisance parameters at one fixed physical signal rate.
@@ -292,23 +365,23 @@ class Likelihood:
                     raise ValueError('Template must return finite nonnegative local IS flux')
         y = self.observed/self.errors
 
+        at_phi = self._flux_at_phi(template)
+        scale = sigmav_cm3s/SIGMAV_REF
+
         def evaluate(x, details=False, gradient=False):
             slope, phi = x
-            sec, dm = self.components(template, sigmav_cm3s, 1., slope, phi)
+            ratio, log_ratio, loss, sec_base, sec_gradient, dm_base, dm_gradient = (
+                at_phi(float(phi), sigmav_cm3s == 0.))
+            tilt = ratio**slope
+            sec, dm = sec_base*tilt, scale*dm_base
             b, d = sec/self.errors, dm/self.errors
             norm = float(np.clip(np.dot(b, y-d)/np.dot(b, b), *c.norm_bounds))
             residual = y - norm*b - d
             chi2 = float(np.dot(residual, residual))
             if gradient:
-                shifted = self.t+phi
-                pre = self.t*(self.t+2*MP)/(shifted*(shifted+2*MP))
-                loss = 1/shifted+1/(shifted+2*MP)
-                tilt = (shifted/c.pivot_GeV)**slope
-                sec_prime = (self.secondary.derivative(shifted)*pre*tilt*self.jacobian
-                             + sec*(slope/shifted-loss))
-                dm_prime = (np.zeros_like(sec) if sigmav_cm3s == 0 else
-                            sigmav_cm3s/SIGMAV_REF*pre*template.derivative(shifted)*self.jacobian-dm*loss)
-                grad = -2*np.array([np.dot(residual, norm*b*np.log(shifted/c.pivot_GeV)),
+                sec_prime = sec_gradient*tilt + sec*((.5*slope-1.)*loss)
+                dm_prime = scale*dm_gradient - dm*loss
+                grad = -2*np.array([np.dot(residual, norm*b*log_ratio),
                                    np.dot(residual, (norm*sec_prime+dm_prime)/self.errors)])
                 return chi2, grad
             return (chi2, norm) if details else chi2
@@ -437,6 +510,7 @@ class Likelihood:
         if kwargs.get('crossing_count', 0) > 1:
             warnings.append('Disconnected profile intervals found; reported endpoint is the largest upper crossing.')
         return dict(**kwargs, template=template.metadata, config=config,
+                    secondary_tilt_variable='interstellar rigidity [GV]',
                     n_data=len(self.rigidity), rigidity_range_GV=[float(self.rigidity[0]), float(self.rigidity[-1])],
                     background=background.to_dict(), best_fit=best.to_dict(),
                     upper_limit=upper.to_dict() if upper else None,

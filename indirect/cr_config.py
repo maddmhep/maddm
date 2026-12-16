@@ -1,9 +1,14 @@
 """Shared selection for propagated charged cosmic ray tables."""
 from pathlib import Path
 import math
+import hashlib
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECIES = ('pbar', 'dbar', 'positron')
+SCHEMES = ('QUAINT', 'BIG', 'SLIM')
+SETS = ('MIN', 'MED', 'MAX')
+BENCHMARKS = tuple(scheme+'-'+setup for scheme in SCHEMES for setup in SETS)
 # Local DM density [GeV/cm^3] of the CosmiXs/PPPC propagated tables and of the
 # precomputed AMS-02 antiproton limits; they are rescaled as (rhoDM/TABLE_RHO_GEVCM3)^2.
 TABLE_RHO_GEVCM3 = 0.4
@@ -33,15 +38,17 @@ def selection(card):
     scheme = str(value(card, 'cr_propagation_scheme', 'QUAINT')).upper()
     setup = str(value(card, 'cr_propagation_set', 'MED')).upper()
     profiles = {p.lower(): p for p in ('NFW', 'Einasto', 'Burkert')}
-    if profile.lower() not in profiles or scheme not in ('QUAINT', 'BIG', 'SLIM') or setup not in ('MIN', 'MED', 'MAX'):
-        raise ValueError('Require cr_halo_profile=NFW/Einasto/Burkert, cr_propagation_scheme=QUAINT/BIG/SLIM, cr_propagation_set=MIN/MED/MAX')
+    if profile.lower() not in profiles or scheme not in SCHEMES + ('USER',) or setup not in SETS:
+        raise ValueError('Require cr_halo_profile=NFW/Einasto/Burkert, cr_propagation_scheme=QUAINT/BIG/SLIM/USER, cr_propagation_set=MIN/MED/MAX')
     return dict(halo=profiles[profile.lower()], scheme=scheme, setup=setup,
-                propagation=scheme+'-'+setup)
+                propagation='USER' if scheme == 'USER' else scheme+'-'+setup)
 
 
 def table_path(species, card):
     if species not in SPECIES: raise ValueError('Unknown propagated species')
     s = selection(card)
+    if s['scheme'] == 'USER':
+        raise ValueError('USER propagation requires indirect=flux_earth; CosmiXsPPPC tables require QUAINT, BIG or SLIM')
     path = ROOT/'ExpData/CR_flux'/(species+'_flux_'+s['scheme']+'_'+s['setup']+'_'+s['halo']+'.dat.gz')
     if not path.is_file():
         hint = (' Run `install cosmixs_flux` at the main MadDM prompt.'
@@ -50,7 +57,7 @@ def table_path(species, card):
     return path
 
 
-def secondary_path(card, species='pbar', required=True):
+def secondary_path(card, species='pbar', required=True, *, user_scheme=None):
     """Resolve each species' own secondary table for the selected scheme.
 
     The antiproton override accepts auto, a scheme name, or a file path;
@@ -59,8 +66,12 @@ def secondary_path(card, species='pbar', required=True):
     if species not in SPECIES: raise ValueError('Unknown propagated species')
     s = selection(card)
     override = str(value(card, 'pbar_secondary_file', 'auto')).strip() if species == 'pbar' else 'auto'
-    if override.lower() == 'auto' or override.upper() in ('QUAINT', 'BIG', 'SLIM'):
+    if override.lower() == 'auto' or override.upper() in SCHEMES:
         scheme = s['scheme'] if override.lower() == 'auto' else override.upper()
+        if scheme == 'USER':
+            if user_scheme not in SCHEMES:
+                raise ValueError('Set secondary_scheme in the [USER] section of propagation_card.dat')
+            scheme = user_scheme
         directory = ROOT/('ExpData/AMS02_'+species)
         path = directory/('secondary_'+scheme+'_IS.txt')
     else:
@@ -74,10 +85,18 @@ def secondary_path(card, species='pbar', required=True):
 def native_channel_limits(card):
     s = selection(card)
     defaults = [('pbar_phi_min',0.),('pbar_phi_max',2.),('pbar_pivot',10.),('pbar_rigidity_min',0.)]
-    return (s['halo']=='NFW' and s['propagation']=='QUAINT-MED'
+    if not (s['halo']=='NFW' and s['propagation']=='QUAINT-MED'
             and str(value(card,'pbar_secondary_file','auto')).lower()=='auto'
             and all(float(value(card,k,v))==v for k,v in defaults)
-            and float(value(card,'pbar_rigidity_max',-1.))<=0)
+            and float(value(card,'pbar_rigidity_max',-1.))<=0):
+        return False
+    try:
+        manifest = json.loads((ROOT/'ExpData/AMS02_pbar_channel_limits.json').read_text())
+        expected = manifest['calculation']['input_and_core_sha256']['ams02_pbar/data/secondary_QUAINT_IS.txt']
+        actual = hashlib.sha256(secondary_path(card).read_bytes()).hexdigest()
+    except (OSError, KeyError, ValueError, TypeError):
+        return False
+    return actual == expected
 
 
 def local_density(card):

@@ -72,26 +72,30 @@ class AntideuteronEvents:
     def __init__(self):
         self.table = None
 
-    def evaluate(self, mass, records, dm_pdg, majorana_dirac_factor, xsi, card, pbar_result=None):
-        mixture = pbar_interface.channel_mixture(records, dm_pdg, majorana_dirac_factor)
+    def evaluate(self, mass, records, dm_pdg, majorana_dirac_factor, xsi, card, pbar_result=None, *, runtime=None):
+        mixture, template = runtime if runtime is not None else (
+            pbar_interface.channel_mixture(records, dm_pdg, majorana_dirac_factor), None)
         if mixture['status'] not in ('ok', 'zero_rate'):
             return mixture
         xsi = float(xsi)
         if not math.isfinite(xsi) or not 0 < xsi <= 1:
             raise ValueError('Require 0 < xsi <= 1')
         convention, factor, rho = pbar_interface.source_scaling(card, majorana_dirac_factor)
-        path = cr_config.table_path('dbar', card)
-        if self.table is None or self.table.path != path:
-            self.table = FluxTable(path)
-        # A zero-rate model needs no arbitrary branching mixture.
-        template = self.table.template(mass, mixture.get('branching', {'bb': 1.}),
-                                        rho_local_GeVcm3=rho, source_factor=factor)
+        if runtime is None:
+            path = cr_config.table_path('dbar', card)
+            if self.table is None or self.table.path != path:
+                self.table = FluxTable(path)
+            template = self.table.template(mass, mixture.get('branching', {'bb': 1.}),
+                                           rho_local_GeVcm3=rho, source_factor=factor)
+        else:
+            convention, factor = 'self_conjugate', template.metadata['source_factor']
+        energy = template.components[0][1].energy
         phi, phi_source = modulation(card, pbar_result)
         rate = mixture['total_sigmav_cm3s']
         cases = {}
         for name, value in [('all_dm', rate), ('thermal', rate*xsi**2)]:
             flux = lambda t: flux_per_nucleon(template, t, value, phi[name])
-            knots = (self.table.energy-phi[name])/A
+            knots = (energy-phi[name])/A
             windows = {key: window_forecast(flux, *window, points=knots)
                        for key, window in WINDOWS.items()}
             cases[name] = dict(sigmav_cm3s=value, phi_GV=phi[name], windows=windows,
@@ -104,7 +108,8 @@ class AntideuteronEvents:
             value = cases[name]['sigmav_cm3s']
             columns += [flux_per_nucleon(template, grid, value, 0.),
                         flux_per_nucleon(template, grid, value, phi[name])]
-        secondary = cr_config.secondary_path(card, species='dbar', required=False)
+        secondary = cr_config.secondary_path(card, species='dbar', required=False,
+                                             user_scheme=template.metadata.get('secondary_scheme'))
         secondary_flux = None
         if secondary:
             from .pbar.core import Spectrum
@@ -206,11 +211,14 @@ def print_results(result, emit):
         emit('No populated Dbar signal in the selected native table channels.')
 
 
-def save_summary(out, result):
+def save_summary(out, result, *, detailed=True):
     out.write('\n# Antideuteron event forecasts: %s / %s; two-event sensitivities\n' % (result.get('propagation','unknown'),result.get('halo','unknown')))
     out.write('AMS02_dbar_status = %s\n' % result.get('status', 'not_evaluated'))
     for key, value in observables(result).items():
         if key != 'AMS02_dbar_status': out.write('%s = %.10e\n' % (key, value))
     if result.get('status') == 'ok':
         out.write('# Solar modulation: '+result['solar_modulation_source']+'\n')
-    out.write('# Forecast diagnostics: AMS02_dbar_events.json; flux tables are saved with detailed output.\n')
+    if result.get('reason'):
+        out.write('# %s\n' % result['reason'])
+    if detailed:
+        out.write('# Forecast diagnostics: AMS02_dbar_events.json\n')

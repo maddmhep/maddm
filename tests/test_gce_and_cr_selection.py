@@ -11,12 +11,13 @@ import numpy as np
 from indirect import cr_config
 from indirect import dbar_interface
 from indirect import gce_interface
-from indirect import pbar_interface
+from indirect import pbar_interface, profile_stats, indirect_compat
 from plotting import plot_ams02_pbar_fluxes as pbar_plot
 from indirect.pbar.core import FluxTable
 from test_pbar_integration import Harness,record,ROOT,ENV,RUN,SOURCE
 import ast
 
+ENV.update(indirect_compat=indirect_compat, np=np)
 node=next(n for n in RUN.body if isinstance(n,ast.FunctionDef) and n.name=='calculate_gce_fit')
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(SOURCE),'exec'),ENV)
 Harness.calculate_gce_fit=ENV['calculate_gce_fit']
@@ -41,6 +42,7 @@ class GCETests(unittest.TestCase):
         self.assertAlmostEqual(fit['amplitude'],2.,places=11)
         self.assertAlmostEqual(2-fit['amplitude_low'],.1/np.sqrt(14),places=11)
         self.assertAlmostEqual(fit['amplitude_high']-2,.2/np.sqrt(14),places=11)
+        self.assertAlmostEqual(fit['amplitude_upper95']-2., .2*np.sqrt(profile_stats.UPPER_LIMIT_Q95/14), places=11)
         self.assertAlmostEqual(fit['chi2'],0.,places=18)
         self.assertEqual(fit['ndof'],2)
 
@@ -78,7 +80,7 @@ class GCETests(unittest.TestCase):
 
     def test_actual_hook_reuses_mw_rates_and_writes_complete_products(self):
         with tempfile.TemporaryDirectory() as directory:
-            h=Harness(directory);h.mode={'indirect':'sigmav'}
+            h=Harness(directory);h.mode={'indirect':'flux_source'}
             h._milky_way_rates=[record([5,-5],3.e-26)]
             h.maddm_card['gce_plot']=False
             h._collect_pbar_rates=lambda *a:(_ for _ in ()).throw(AssertionError('extra rate run'))
@@ -89,6 +91,45 @@ class GCETests(unittest.TestCase):
             self.assertTrue((out/'GCE_fit.txt').exists())
             saved=json.loads((out/'GCE_fit.json').read_text())
             self.assertNotIn('_bins',saved)
+            self.assertEqual(saved['spectrum_backend'], 'CosmiXs')
+            h.mode = {'indirect': 'sigmav'}
+            h.run_name = 'rate_only'
+            h.last_results.clear()
+            h.calculate_gce_fit(50.)
+            self.assertNotIn('GCE_status', h.last_results)
+            self.assertFalse((Path(directory)/'output/rate_only/GCE_fit.json').exists())
+
+
+    def test_flux_modes_use_shower_for_supported_channels_and_require_it(self):
+        import types
+        with tempfile.TemporaryDirectory() as directory:
+            h = Harness(directory)
+            h.mode = {'indirect': 'flux_source'}
+            h.maddm_card.update(gce_plot=False, indirect_flux_source_method='pythia8')
+            h._mw_shm_rule = [(1.e-3, 1.)]
+            row = record([5,-5], 3.e-26)
+            h._milky_way_rates = [row]
+            h.str_processes = {row['process']: ENV['StrProcess']('xx_bbx', h.processes_names_map)}
+            h.is_spectral_finalstate = lambda process: process.in_final_states('22')
+            h.last_results['taacsID#'+row['process']] = 3.e-26
+            x = np.geomspace(1.e-4, 1., 70)
+            h.Spectra = types.SimpleNamespace(spectra={'x':x, 'gammas':np.exp(-5*x)})
+            with patch.object(gce_interface.GCEFit, 'spectrum', side_effect=AssertionError('CosmiXs lookup')):
+                for mode in ('flux_source','flux_earth'):
+                    h.mode['indirect'] = mode
+                    h.calculate_gce_fit(50.)
+                    result = h._gce_result
+                    self.assertEqual(result['status'],'ok')
+                    self.assertIn('pythia8', result['source'])
+                    self.assertEqual(result['q_threshold'],profile_stats.UPPER_LIMIT_Q95)
+                    self.assertGreater(result['sigmav95_cm3s'], result['interval68_cm3s'][1])
+                    self.assertEqual(result['spectrum_vave_over_c'],2.e-5)
+                h.Spectra.spectra['gammas'] = []
+                h.calculate_gce_fit(50.)
+                self.assertEqual(h._gce_result['status'],'missing_shower_spectrum')
+            h.maddm_card['indirect_flux_source_method'] = 'CosmiXs'
+            h.calculate_gce_fit(50.)
+            self.assertEqual(h._gce_result['spectrum_backend'], 'CosmiXs')
 
 
 class CRTests(unittest.TestCase):

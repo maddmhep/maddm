@@ -1,4 +1,4 @@
-"""CosmiXsPPPC charged fluxes for the model point, independent of likelihoods."""
+"""Charged fluxes at Earth for the model point, independent of likelihoods."""
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -29,21 +29,28 @@ class EarthFluxes:
     def __init__(self):
         self.tables = {}
 
-    def evaluate(self, species, mass, mixture, majorana_dirac_factor, xsi, card, pbar_result=None):
+    def evaluate(self, species, mass, mixture, majorana_dirac_factor, xsi, card, pbar_result=None, *, template=None):
         if mixture['status'] not in ('ok', 'zero_rate'):
             return mixture
         particle = PARTICLES[species]
-        path = cr_config.table_path(species, card)
-        table = self.tables.get(species)
-        if table is None or table.path != path:
-            table = self.tables[species] = FluxTable(path)
         convention, factor, rho = pbar_interface.source_scaling(card, majorana_dirac_factor)
         rate = mixture['total_sigmav_cm3s']
         if not 0. < xsi <= 1.:
             raise ValueError('Require 0 < xsi <= 1')
-        template = (table.template(mass, mixture['branching'], rho_local_GeVcm3=rho,
-                                   source_factor=factor) if rate else None)
-        secondary_path = cr_config.secondary_path(card, species=species)
+        transport = None
+        if template is None:
+            path = cr_config.table_path(species, card)
+            table = self.tables.get(species)
+            if table is None or table.path != path:
+                table = self.tables[species] = FluxTable(path)
+            if rate:
+                template = table.template(mass, mixture['branching'], rho_local_GeVcm3=rho, source_factor=factor)
+        else:
+            transport = template.metadata
+            path = None
+            convention, factor = 'self_conjugate', transport['source_factor']
+        secondary_path = cr_config.secondary_path(
+            card, species=species, user_scheme=transport['secondary_scheme'] if transport else None)
         data = np.loadtxt(secondary_path, ndmin=2)
         if data.shape[1] != 2:
             raise ValueError('Secondary table must contain energy and differential flux')
@@ -66,13 +73,14 @@ class EarthFluxes:
         lower = secondary.energy[0]
         upper = secondary.energy[-1] - max(phi.values())/a
         if template is not None:
-            lower = max(lower, table.energy[0]/a)
-            upper = min(upper, (table.energy[-1]-max(phi.values()))/a)
+            energies = template.components[0][1].energy
+            lower = max(lower, energies[0]/a)
+            upper = min(upper, (energies[-1]-max(phi.values()))/a)
         if not 0 < lower < upper:
             raise ValueError('No common kinetic-energy range after solar modulation')
         grid = np.geomspace(lower, upper, 500)
         if template is not None:
-            grid = np.unique(np.r_[grid, table.energy[(table.energy > lower*a) & (table.energy < upper*a)]/a])
+            grid = np.unique(np.r_[grid, energies[(energies > lower*a) & (energies < upper*a)]/a])
         columns = [grid]
         cases = {}
         for case, scale in [('all_dm', 1.), ('thermal', xsi*xsi)]:
@@ -80,7 +88,7 @@ class EarthFluxes:
             norm, slope = float(nuisance.get('norm', 1.)), float(nuisance.get('slope', 0.))
 
             def secondary_per_k(k):
-                tilt = (k/pivot)**slope if slope else 1.
+                tilt = (np.sqrt(k*(k+2*MP))/pivot)**slope if slope else 1.
                 return norm*secondary(k/a)*tilt/a
 
             sec_is = secondary_per_k(a*grid)*a
@@ -103,7 +111,8 @@ class EarthFluxes:
         return dict(**pbar_interface.mixture_metadata(mixture), status='ok', **cr_config.selection(card), model_mass_GeV=float(mass),
                     flux_units=units, energy_column=energy, source_factor=factor,
                     table_convention=convention, rho_local_GeVcm3=rho, xsi=xsi,
-                    dm_table=str(path), secondary_table=str(secondary_path), cases=cases,
+                    dm_table=str(path) if path else None, transport=transport,
+                    secondary_table=str(secondary_path), cases=cases,
                     branching=mixture.get('branching', {}), solar_modulation_source=phi_source,
                     no_tabulated_signal=template is None or
                     all(np.all(component.flux == 0.) for _, component in template.components),
@@ -113,9 +122,11 @@ class EarthFluxes:
 def write_outputs(directory, results, *, detailed=True):
     directory = Path(directory)
     summary = dict(positron=dict(status='pending_tables', message=POSITRON_NOTICE))
-    for species in ACTIVE:
-        result = results[species]
-        target = directory/('CosmiXsPPPC_%s_flux_earth.dat' % species)
+    for species, result in results.items():
+        transport = result.get('transport') or {}
+        method = transport.get('injection_method', 'CosmiXsPPPC')
+        name = 'Pythia' if method == 'Pythia8' else method
+        target = directory/('%s_%s_flux_earth.dat' % (name, species))
         target.unlink(missing_ok=True)
         summary[species] = {k: v for k, v in result.items() if not k.startswith('_')}
         if detailed and result['status'] == 'ok':

@@ -124,7 +124,7 @@ class PhysicsTests(unittest.TestCase):
         l = self.likelihood
         phi, slope, norm = .6, .1, 1.1
         sec, dm = l.components(None, 0., norm, slope, phi)
-        deformed = lambda t: norm*l.secondary(t)*(t/10.)**slope
+        deformed = lambda t: norm*l.secondary(t)*(np.sqrt(t*(t+2*MP))/10.)**slope
         expected = force_field(deformed, l.t, phi)*l.jacobian
         np.testing.assert_allclose(sec, expected, rtol=1.e-14)
         self.assertTrue(np.all(dm == 0))

@@ -65,10 +65,16 @@ class ConsistencyTests(unittest.TestCase):
                 fn()
                 logging.getLogger('fontTools.subset').debug('debug noise')
                 logging.getLogger('matplotlib.ticker').debug('debug noise')
+            header = logging.getLogger('fontTools.ttLib.tables._h_e_a_d')
+            for field in ('created', 'modified'):
+                header.warning("'%s' timestamp seems very low; regarding as unix timestamp", field)
+            header.warning('real font header warning')
             logging.getLogger('fontTools.subset').warning('real warning')
             logging.getLogger('maddm_regression').debug('physics debug')
         finally:root.removeHandler(handler);root.setLevel(old)
         self.assertNotIn('debug noise',stream.getvalue())
+        self.assertNotIn('timestamp seems very low',stream.getvalue())
+        self.assertIn('real font header warning',stream.getvalue())
         self.assertIn('real warning',stream.getvalue());self.assertIn('physics debug',stream.getvalue())
 
     def test_gce_saved_statistical_errors_and_argonne_defaults(self):

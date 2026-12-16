@@ -8,6 +8,7 @@ import json
 import math
 import re
 from . import cr_config
+from .profile_stats import UPPER_LIMIT_Q95
 from pathlib import Path
 
 
@@ -152,13 +153,6 @@ class SingleChannelLimits:
 
 def evaluate_channel_limits(mass, records, dm_pdg, majorana_dirac_factor, xsi, card, lookup, *, profiled=False):
     """Compare MW partial rates individually; never construct a mixture bound."""
-    for name, expected in [('pbar_phi_min', 0.), ('pbar_phi_max', 2.),
-                           ('pbar_pivot', 10.), ('pbar_rigidity_min', 0.)]:
-        if not profiled and float(card_value(card, name, expected)) != expected:
-            raise ValueError('BR=1 tables require the default '+name+'='+str(expected)+
-                             '; use a flux mode for a new profiled likelihood')
-    if not profiled and float(card_value(card, 'pbar_rigidity_max', -1.)) > 0:
-        raise ValueError('BR=1 tables use all AMS-02 points; use a flux mode for a rigidity cut')
     if not math.isfinite(float(xsi)) or not 0 < float(xsi) <= 1:
         raise ValueError('Require 0 < xsi <= 1')
     convention, factor, rho = source_scaling(card, majorana_dirac_factor)
@@ -197,8 +191,22 @@ def evaluate_channel_limits(mass, records, dm_pdg, majorana_dirac_factor, xsi, c
                 bound_source='runtime pure-channel profiles' if profiled else 'bundled BR=1 tables',
                 combined_limit_evaluated=False,
                 warnings=['Individual channel comparisons; no combined mixed-channel exclusion or likelihood.',
-                          'BR=1 bounds fix secondary normalization to [0.8,1.2], tilt to [-0.1,0.1], and profile phi in [0,2] GV.',
+                          'BR=1 fits constrain secondary normalization to [0.8,1.2], IS rigidity slope to [-0.1,0.1], and profile phi in [0,2] GV.',
                           'The source convention is an explicit card assumption.'])
+    if not profiled:
+        requested = cr_config.selection(card)
+        result.update(propagation='QUAINT-MED', halo='NFW',
+                      secondary_file='ExpData/AMS02_pbar/secondary_QUAINT_IS.txt',
+                      threshold_delta_chi2=UPPER_LIMIT_Q95)
+        settings = {'pbar_phi_min': 0., 'pbar_phi_max': 2., 'pbar_pivot': 10.,
+                    'pbar_rigidity_min': 0.}
+        if (requested['propagation'] != 'QUAINT-MED' or requested['halo'] != 'NFW'
+                or str(card_value(card, 'pbar_secondary_file', 'auto')).strip().lower() not in ('auto', 'quaint')
+                or any(float(card_value(card, key, value)) != value for key, value in settings.items())
+                or float(card_value(card, 'pbar_rigidity_max', -1.)) > 0):
+            result['configuration_warnings'] = [
+                'Rate mode used the bundled QUAINT-MED/NFW bounds. '
+                'The requested propagation, secondary, or fit settings apply to flux-mode fits.']
     mixture = channel_mixture(records, dm_pdg, majorana_dirac_factor)
     warnings = result['warnings'] + mixture.get('warnings', [])
     result.update(mixture_metadata(mixture))
@@ -274,12 +282,16 @@ class AntiprotonLimits:
         self.likelihoods = {}
         self.limits = {}  # only exact mass/mixture/config keys; no rounded reuse
 
-    def configure(self, card):
+    def configure(self, card, *, runtime_template=None):
         from .pbar.core import FitConfig, FluxTable, Likelihood
-        path = cr_config.table_path('pbar', card)
-        secondary = cr_config.secondary_path(card)
-        if self.table is None or self.table.path != path:
-            self.table = FluxTable(path)
+        secondary_scheme = runtime_template.metadata['secondary_scheme'] if runtime_template is not None else None
+        secondary = cr_config.secondary_path(card, user_scheme=secondary_scheme)
+        if runtime_template is None:
+            path = cr_config.table_path('pbar', card)
+            if self.table is None or self.table.path != path:
+                self.table = FluxTable(path)
+        else:
+            path = runtime_template.metadata['propagation_card']
         lo, hi = float(card_value(card,'pbar_phi_min',0.)), float(card_value(card,'pbar_phi_max',2.))
         rmin, rmax = float(card_value(card,'pbar_rigidity_min',0.)),float(card_value(card,'pbar_rigidity_max',-1.))
         pivot = float(card_value(card,'pbar_pivot',10.))
@@ -302,18 +314,24 @@ class AntiprotonLimits:
         upper = result.get('sigmav95_cm3s')
         return float(upper) if upper is not None and upper>0 else -1.
 
-    def evaluate(self, mass, records, dm_pdg, majorana_dirac_factor, xsi, card):
-        mixture = channel_mixture(records, dm_pdg, majorana_dirac_factor)
+    def evaluate(self, mass, records, dm_pdg, majorana_dirac_factor, xsi, card, *, runtime=None):
+        self.last_template = None
+        mixture, template = runtime if runtime is not None else (
+            channel_mixture(records, dm_pdg, majorana_dirac_factor), None)
         if mixture['status'] != 'ok':
             return mixture
-        likelihood, config_key = self.configure(card)
+        likelihood, config_key = self.configure(card, runtime_template=template)
         convention, source_factor, rho = source_scaling(card, majorana_dirac_factor)
         if not math.isfinite(float(xsi)) or not 0. < float(xsi) <= 1.:
             raise ValueError('Require 0 < xsi <= 1 for the thermal density rescaling')
-        template = self.table.template(mass, mixture['branching'], rho_local_GeVcm3=rho,
-                                       source_factor=source_factor)
-        key = (float(mass), tuple(sorted(mixture['branching'].items())), rho,
-               source_factor, config_key)
+        if runtime is None:
+            template = self.table.template(mass, mixture['branching'], rho_local_GeVcm3=rho,
+                                           source_factor=source_factor)
+            key = (float(mass), tuple(sorted(mixture['branching'].items())), rho, source_factor, config_key)
+        else:
+            convention, source_factor = 'self_conjugate', template.metadata['source_factor']
+            key = template
+        self.last_template = template
         if key not in self.limits:
             if len(self.limits) >= 16:
                 self.limits.pop(next(iter(self.limits)))
@@ -330,12 +348,13 @@ class AntiprotonLimits:
         result['secondary_path'] = str(likelihood.secondary_path)
         result['propagation'] = cr_config.selection(card)['propagation']
         result['halo'] = cr_config.selection(card)['halo']
-        result['warnings'].append('Secondary spectrum follows BIG/QUAINT/SLIM and is shared across MIN/MED/MAX; only the DM propagated table changes with MIN/MED/MAX.')
+        result['warnings'].append('The reference secondary follows its selected family across MIN/MED/MAX. The DM signal uses the selected propagation parameters.')
         result['table_convention'] = convention
         result['source_factor'] = source_factor
         result['xsi'] = float(xsi)
         result['velocity'] = float(card_value(card, 'vave_indirect_pbar', .00075))
-        result['warnings'].append('Table source convention is an explicit card assumption, not inferred from the native table format.')
+        if runtime is None:
+            result['warnings'].append('Table source convention is an explicit card assumption, not inferred from the native table format.')
         if result['sigmav95_cm3s'] is None:
             return result
         rate = mixture['total_sigmav_cm3s']
@@ -395,15 +414,8 @@ def save_plot(out_dir, enabled=True):
         from plotting import plot_ams02_pbar_fluxes as pbar_plot
     values = pbar_plot.read_fluxes(data, 'upper')
     model = pbar_plot.read_fluxes(data, 'model')
-    label=None
-    metadata=out/'AMS02_pbar_limits.json'
-    if metadata.is_file():
-        meta=json.loads(metadata.read_text())
-        conf=meta.get('template',{})
-        label=meta.get('propagation',conf.get('propagation',''))+' / '+meta.get('halo',conf.get('halo',''))
-        if meta.get('secondary_path'):
-            label+='\nSecondary: '+Path(meta['secondary_path']).stem.replace('_IS','').replace('secondary_','')+' reference'
-    pbar_plot.make_plot(values, pdf, prediction='upper', residual_scale='linear',model_dm=model['dm'],setup=label)
+    pbar_plot.make_plot(values, pdf, prediction='upper', model_dm=model['dm'],
+                        setup=pbar_plot.fit_label(out))
     return str(pdf)
 
 
@@ -440,9 +452,7 @@ def write_outputs(out_dir, result, engine=None, *, detailed=True):
         c['rigidity_max_GV'] = math.inf
     likelihood = next(l for l in engine.likelihoods.values() if l.config == FitConfig(**c)
                       and (not result.get('secondary_path') or str(l.secondary_path)==result['secondary_path']))
-    template = engine.table.template(result['template']['mass_GeV'], result['branching'],
-                         rho_local_GeVcm3=result['template']['rho_local_GeVcm3'],
-                         source_factor=result['source_factor'])
+    template = engine.last_template
     blocks = [likelihood.rigidity, likelihood.observed, likelihood.errors]
     for point in [result['model_points']['all_dm'], result['model_points']['thermal'],
                   result['best_fit'], result['upper_limit']]:

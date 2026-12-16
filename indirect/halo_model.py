@@ -207,6 +207,10 @@ def write_velocity_diagnostics(directory, card, profile, rule, *, write_grid=Tru
             data['mw_quadrature_file'] = rule_file
         data.update(mw_shm_npts=len(rule),
                     mw_rms_relative_speed_kms=rms_speed(rule)*C_KMS)
+    elif data['mw_velocity_model'] == 'fixed':
+        data.update(vave_indirect_pbar_over_c=value(card, 'vave_indirect_pbar', .00075),
+                    vave_indirect_line_over_c=value(card, 'vave_indirect_line', .00075),
+                    vave_indirect_cont_over_c=value(card, 'vave_indirect_cont', .00002))
     (directory/VELOCITY_OUTPUT).write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
 
 

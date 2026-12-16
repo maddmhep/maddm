@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -20,6 +21,17 @@ def load(name):
 
 SUMMARY = load('plot_sigmav_limits')
 COUPLING = load('plot_coupling_mass')
+
+
+
+class ChannelLabels(unittest.TestCase):
+    def test_process_suffixes_and_pdg_states(self):
+        label = SUMMARY.channel_label
+        self.assertEqual(label('taacsID#xsdmxsdm_mummup', {}), r'$\mu^+ \mu^-$')
+        self.assertEqual(label('taacsID#xsdmxsdm_emep', {}), r'$e^+ e^-$')
+        self.assertEqual(label('taacsID#xsdmxsdm_bbx', {}), r'$b \bar{b}$')
+        self.assertEqual(label('taacsID#process', {'process': '300.300>24.-24'}), r'$W^+ W^-$')
+        self.assertEqual(label('taacsID#22.23', {}), r'$\gamma Z$')
 
 
 def scan_file(path, columns):
@@ -191,6 +203,92 @@ class ScanPlotsTests(unittest.TestCase):
         for key in ('SI_p', 'SI_eq', 'SigmaN_fog_SI'):
             self.assertNotIn(key, curves)
         self.assertIn('electron_XENONnT_2026', meta['envelope_inputs'])
+
+    def test_gce_scan_recovers_fit_json_and_writes_three_separate_plots(self):
+        cols = self.base()
+        cols['mass#9000005'] = np.array([10., 20., 20.])
+        del cols['mass#32']
+        cols['indirect_mode'] = np.full(3, 'flux_source')
+        for run, chi2, ndof in zip(cols['run'], (8., 4., 1.), (10, 10, 7)):
+            directory = self.root/run
+            directory.mkdir()
+            (directory/'GCE_fit.json').write_text(json.dumps(
+                dict(status='ok', chi2=chi2, ndof=ndof, sigmav_best_cm3s=2e-26,
+                     error_minus_cm3s=.3e-26, error_plus_cm3s=.4e-26, sigmav95_cm3s=3e-26)))
+        np.savetxt(self.root/'run_02'/'GCE_spectrum.dat', [
+            [1., .8, 1.2, 1e-7, 8e-8, 1.2e-7, 0, 6e-8, 1e-7, 1, 1e-8],
+            [2., 1.2, 2.8, 2e-7, 1.8e-7, 2.2e-7, 0, 8e-8, 2e-7, 1, 1e-8]])
+        manifest = SUMMARY.generate(cols, self.root, 'gce', runs_dir=self.root)
+        self.assertEqual(manifest['GCE_best_fit']['run'], 'run_02')
+        self.assertEqual(manifest['GCE_best_fit']['incompatible_ndof_points'], 1)
+        for kind in ('gce_best_fit', 'gce_mass_profile', 'gce_best_fit_sed'):
+            self.assertTrue((self.root/manifest['plots'][kind]['file']).is_file())
+
+    def test_off_retains_each_summary_folder_and_cleans_work_files(self):
+        import run_products
+
+        kept = {'MadDM_results.txt', 'Halo_velocity.json', 'GCE_fit.json', 'MW_relative_speed.dat'}
+        removed = {'maddm.out', 'GCE_fit.pdf', 'GCE_spectrum.dat'}
+        for name in ('run_01_01', 'run_01_02', 'run_01_03'):
+            folder = self.root/name
+            folder.mkdir()
+            for file in kept | removed:
+                (folder/file).touch()
+            run_products.keep_summary_files(folder)
+            self.assertEqual({file.name for file in folder.iterdir()}, kept)
+
+    def test_sigmav_plot_falls_back_to_saved_dwarf_channel_limits(self):
+        cols = self.base()
+        cols.update(Fermi_sigmav=np.full(3, -1.), xx_bbx=np.array([0., 1e-26, 2e-26]),
+                    lim_xx_bbx=np.array([-1., 3e-26, 4e-26]))
+        manifest = SUMMARY.generate(cols, self.root, 'sigmav_channels')
+        self.assertEqual(manifest['plots']['sigmav_limits']['columns'], ['Fermi_strongest_channel'])
+        cols['Fermi_sigmav'] = np.full(3, 5e-26)
+        self.assertEqual(SUMMARY.dwarf_limit_curves(cols)[0][0], 'Fermi_sigmav')
+        self.assertEqual(SUMMARY.dwarf_limit_curves(cols, explicit='lim_xx_bbx')[0][0], 'lim_xx_bbx')
+
+    def test_rate_only_envelopes_use_each_experiments_branching_fractions(self):
+        cols = self.base()
+        cols.update({
+            'indirect_mode': np.full(3, 'sigmav'),
+            'tot_Xsec': np.full(3, 10.e-26),
+            'xx_bbx': np.array([8., 2., 0.])*1.e-26,
+            'xx_ww': np.array([2., 8., 10.])*1.e-26,
+            'lim_xx_bbx': np.array([4., 4., 1.])*1.e-26,
+            'lim_xx_ww': np.full(3, 5.e-26),
+            'AMS02_pbar_model#bb': np.array([1., 9., 9.])*1.e-26,
+            'AMS02_pbar_model#WW': np.array([9., 1., 1.])*1.e-26,
+            'AMS02_pbar_limit#bb': np.array([4., 4., -1.])*1.e-26,
+            'AMS02_pbar_limit#WW': np.full(3, 5.e-26),
+        })
+        _, dwarf = SUMMARY.strongest_channel_limits(cols, 'dwarfs')
+        _, pbar = SUMMARY.strongest_channel_limits(cols, 'pbar')
+        np.testing.assert_allclose(dwarf/1.e-26,[5.,6.25,5.])
+        np.testing.assert_allclose(pbar/1.e-26,[50./9.,40./9.,50.])
+        manifest = SUMMARY.generate(cols, self.root, 'rate_limits')
+        limits = manifest['plots']['sigmav_limits']
+        self.assertEqual(limits['columns'], ['Fermi_strongest_channel', 'AMS02_pbar_strongest_channel'])
+        self.assertNotEqual(limits['styles'][0]['color'], limits['styles'][1]['color'])
+        self.assertNotEqual(limits['styles'][0]['linestyle'], limits['styles'][1]['linestyle'])
+        path = self.root/'rate_limits.txt'
+        scan_file(path, cols)
+        curves, metadata = COUPLING.generate(path, coupling=.1, id_power=2.)
+        np.testing.assert_allclose(curves['dwarfs'],.1*np.sqrt(dwarf/1.e-25))
+        np.testing.assert_allclose(curves['pbar'],.1*np.sqrt(pbar/1.e-25))
+        self.assertEqual(metadata['envelope_inputs'], ['dwarfs', 'pbar'])
+
+    def test_dwarf_fallback_keeps_photon_line_limits_out(self):
+        cols = self.base()
+        cols['line_Fermi_peak_1'] = np.array([1., 10., 100.])
+        for process in ('xx_bbx', 'xx_aa'):
+            cols['taacsID#'+process] = np.full(3, 1.e-26)
+            cols['lim_taacsID#'+process] = np.full(3, 2.e-26)
+        processes = self.root/'matrix_elements/proc_characteristics'
+        processes.parent.mkdir()
+        processes.write_text(" processes_names_map = {'xx_bbx': '300.300>5.-5', 'xx_aa': '300.300>22.22'}\n")
+        self.assertEqual(SUMMARY.dwarf_limit_curves(cols), [])
+        self.assertEqual([key for key, *_ in SUMMARY.dwarf_limit_curves(cols, runs_dir=self.root/'output')],
+                         ['lim_taacsID#xx_bbx'])
 
     def test_relic_only_and_indirect_only(self):
         for kind in ('relic','indirect'):

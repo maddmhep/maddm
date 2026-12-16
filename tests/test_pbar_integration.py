@@ -27,14 +27,14 @@ from indirect import pbar_interface as adapter
 from indirect import dbar_interface
 from indirect import gce_interface
 from indirect import cr_earth
-from indirect import halo_model, cr_config
+from indirect import halo_model, cr_config, source_transport
 from indirect.pbar.core import FitConfig, FluxTable, Likelihood
 
 SOURCE = ROOT/'maddm_run_interface.py'
 TREE = ast.parse(SOURCE.read_text())
 RUN = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'MADDMRunCmd')
 STR = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'StrProcess')
-ENV = dict(halo_model=halo_model, cr_earth=cr_earth, MadGraph5Error=RuntimeError, pbar_interface=adapter, dbar_interface=dbar_interface, gce_interface=gce_interface, os=os, re=re, math=math, pjoin=os.path.join, logger=logging.getLogger('pbar_test'))
+ENV = dict(source_transport=source_transport, halo_model=halo_model, cr_earth=cr_earth, MadGraph5Error=RuntimeError, pbar_interface=adapter, dbar_interface=dbar_interface, gce_interface=gce_interface, os=os, re=re, math=math, pjoin=os.path.join, logger=logging.getLogger('pbar_test'))
 exec(compile(ast.Module(body=[STR], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 # notes written below the header of the scan file (write_scan_output)
 NOTES = next(n for n in TREE.body if isinstance(n, ast.Assign) and n.targets[0].id == 'SCAN_COLUMN_NOTES')
@@ -44,7 +44,7 @@ for name in ('dd_model_columns', 'dd_scaled'):
     node = next(x for x in TREE.body if isinstance(x, ast.FunctionDef) and x.name == name)
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), 'exec'), ENV)
 
-METHODS = ['is_spectral_finalstate', '_pbar_process_record', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', 'calculate_pbar_limits', 'calculate_dbar_events',
+METHODS = ['is_spectral_finalstate', '_pbar_process_record', '_collect_pbar_rates', '_get_milky_way_rates', '_mw_velocity_info', '_showered_source', '_showered_continuum_rates', '_transport_shower', 'calculate_pbar_limits', 'calculate_dbar_events',
            'print_pbar_results', 'save_pbar_summary', 'save_summary_single',
            'write_scan_output', 'form_n', 'form_s']
 for node in RUN.body:
@@ -66,9 +66,11 @@ class Harness:
     def __init__(self, path, fast=True):
         self.dir_path, self.run_name = str(path), 'run_01'
         self._mw_shm_rule = self._cr_earth_summary = None
+        self.mode = {'indirect': 'flux_source'}
+        self._shower_transport = {}
         self._two2twoLO = fast
         self.maddm_card = ConfigFileContract(pbar_limits=True, pbar_plot=False, vave_indirect_pbar=.00075,
-                              vave_indirect_cont=2.e-5, vave_indirect_line=.00075,
+                              vave_indirect_cont=2.e-5, vave_indirect_line=.00075, indirect_flux_source_method='CosmiXs',
                               pbar_phi_min=0., pbar_phi_max=2., pbar_pivot=10.,
                               pbar_table_convention='self_conjugate', rhodm=.4)
         self.proc_characteristics = {'dm_candidate': [1000022],
@@ -80,6 +82,9 @@ class Harness:
         self.indirect_directories = {'Indirect_tree_cont': True, 'Indirect_tree_line': False}
         self.indirect_directories_cross_section_contribution = {'Indirect_tree_cont': 8.e-30}
         self.calls = []
+
+    def _warn_dd_once(self, key, warning):
+        logging.getLogger('pbar_test').warning(warning)
 
     def norm_Majorana_Dirac(self):
         return 4
@@ -237,7 +242,7 @@ class RunHookTests(unittest.TestCase):
             h.calculate_pbar_limits(100.)
             r = h.last_results
             self.assertEqual(r['AMS02_pbar_status'], 'ok')
-            self.assertLess(abs(r['AMS02_pbar_sigmav']/1.71078902e-27-1.), 3.e-6)
+            self.assertLess(abs(r['AMS02_pbar_sigmav']/1.80932561e-27-1.), 3.e-6)
             self.assertEqual(r['AMS02_pbar_excluded'], 1.)
             self.assertEqual(r['AMS02_pbar_excluded_thermal'], 1.)
             self.assertEqual(r['Fermi_sigmav'], 7.e-26)
@@ -266,7 +271,7 @@ class RunHookTests(unittest.TestCase):
             summary = (output/'MadDM_results.txt').read_text()
             self.assertNotIn('Flux_gammas', summary)
             self.assertNotIn('Flux_neutrinos', summary)
-            self.assertIn('Positron results will come soon.', summary)
+            self.assertNotIn('Positron results will come soon.', summary)
             self.assertIn('AMS02_pbar_AllDM = EXCLUDED', summary)
             self.assertIn('AMS02_pbar_Thermal = EXCLUDED', summary)
             h.save_MadDM_card = lambda **kwargs: None
@@ -283,6 +288,24 @@ class RunHookTests(unittest.TestCase):
             h.calculate_pbar_limits(100.)
             self.assertEqual(h.last_results['AMS02_pbar_excluded'], 0.)
             self.assertEqual(len(h._pbar_engine.limits), 1)
+
+
+    def test_scan_row_with_missing_optional_dwarf_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scan = str(Path(directory)/'scan.txt')
+            h = Harness(directory)
+            h._output_level = 'off'
+            keys = ['run', 'mass#300', 'Fermi_omitted_sigmav']
+            h.last_results = {'run': 'run_01_01', 'mass#300': 40., 'Fermi_omitted_sigmav': 0.}
+            h.write_scan_output(scan, keys, header=True)
+            h.write_scan_output(scan, keys)
+            h.last_results = {'run': 'run_01_02', 'mass#300': 2.}
+            h.write_scan_output(scan, keys)
+            rows = [line.split() for line in Path(scan).read_text().splitlines()
+                    if line and not line.startswith('#')]
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[1][0], 'run_01_02')
+            self.assertEqual(list(map(float, rows[1][1:])), [2., -1.])
 
 
 class GeneratedRuntimeTests(unittest.TestCase):
@@ -316,9 +339,10 @@ class GeneratedRuntimeTests(unittest.TestCase):
             self.assertIn('vave_indirect_pbar',assignments)
             h=Harness(directory)
             h.maddm_card=card
+            card['indirect_flux_source_method'] = 'CosmiXs'
             h.calculate_pbar_limits(100.)
             self.assertEqual(h.last_results['AMS02_pbar_status'],'ok')
-            self.assertLess(abs(h.last_results['AMS02_pbar_sigmav']/1.71078902e-27-1.),3.e-6)
+            self.assertLess(abs(h.last_results['AMS02_pbar_sigmav']/1.80932561e-27-1.),3.e-6)
             self.assertEqual(h.last_results['AMS02_pbar_excluded'],1.)
             self.assertTrue((root/'output/run_01/AMS02_pbar_limits.json').is_file())
 

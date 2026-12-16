@@ -2,6 +2,7 @@ from __future__ import division
 from __future__ import absolute_import
 from __future__ import print_function
 import collections
+from contextlib import nullcontext
 import glob
 import math
 import logging
@@ -13,7 +14,7 @@ import subprocess
 
 from . import auxiliary as aux
 from . import data_install, scan_parameters, direct_references
-from .indirect import cr_config, indirect_compat
+from .indirect import cr_config, indirect_compat, profile_stats
 import stat
 import tempfile
 import shutil
@@ -52,7 +53,7 @@ _NUMERICAL_LOADED = False
 def load_numerical_dependencies():
     """Load numerical modules only after a calculation has requested them."""
     global np, interp1d, quad, brute, fmin, minimize_scalar, bisect, gammainc, stats
-    global pbar_interface, dbar_interface, gce_interface, cr_earth, halo_model, fermi_profile
+    global pbar_interface, dbar_interface, gce_interface, cr_earth, halo_model, fermi_profile, source_transport
     global PROFILES, jfactor_gc, HAS_NUMPY, HAS_SCIPY, _NUMERICAL_LOADED
     global line_experiments_regions_of_interest
     if _NUMERICAL_LOADED:
@@ -63,7 +64,7 @@ def load_numerical_dependencies():
     from scipy.optimize import brute, fmin, minimize_scalar, bisect
     from scipy.special import gammainc
     from scipy import stats
-    from .indirect import pbar_interface, dbar_interface, gce_interface, cr_earth, halo_model, fermi_profile
+    from .indirect import pbar_interface, dbar_interface, gce_interface, cr_earth, halo_model, fermi_profile, source_transport
     from .jfactor_gc import PROFILES, jfactor_gc
     line_experiments_regions_of_interest = _line_regions()
     HAS_NUMPY = HAS_SCIPY = _NUMERICAL_LOADED = True
@@ -1124,22 +1125,10 @@ class Fermi_bounds:
         pval = self.compute_pvalue(ll_tot,ll_ref) #New version
         return ll_tot, ll_ref, pval, j_factors, ll_tot-ll_ref
        
-    def compute_pvalue(self,ll_tot,ll_null):
-    
-        pvalue1 = lambda x: 1-gammainc(1/2.0,x/2.0)
-        ts = -2*ll_tot+2*ll_null
-        #ts = -(2*ll_null-2*ll_tot)
-        oneortwosidedfactor = 1
-    
-        if ts>=0.0:
-            pval = pvalue1(ts)/oneortwosidedfactor
-        else:
-            if oneortwosidedfactor < 2:
-                pval=1
-            else:
-                pval = 1-pvalue1(-ts)/oneortwosidedfactor
-        return 1.-pval
-    
+    def compute_pvalue(self, ll_tot, ll_ref):
+        """One-sided exclusion confidence, stored under the legacy pvalue key."""
+        return profile_stats.STANDARD_NORMAL.cdf(math.sqrt(max(0., 2.*(ll_ref-ll_tot))))
+
     def compute_sign(self,ll_tot,ll_null):
     
         pvalue1 = lambda x: 1-gammainc(1/2.0,x/2.0)
@@ -1219,16 +1208,16 @@ class Fermi_bounds:
             if not np.isfinite(rate) or rate < 0:
                 raise ValueError('Invalid theoretical annihilation rate')
             ll = float(self.res_tot_dw(pred*rate/sigmav0, marginalize, dw_in=dw_in)[0])
-            reference = (self.last_limit['loglike_best'] if getattr(self, '_last_limit_key', None) == key
+            same_profile = getattr(self, '_last_limit_key', None) == key
+            reference = (self.last_limit['loglike_best'] if same_profile
                          else sum(float(v['ll_null']) for v in dw_in.values()))
-            return self.compute_pvalue(ll, reference), ll
+            best_rate = self.last_limit['sigmav_best_cm3s'] if same_profile else 0.
+            return self.compute_pvalue(ll if rate >= best_rate else reference, reference), ll
 
         ll_null = sum(float(v['ll_null']) for v in dw_in.values())
-        # Preserve the branch's Fermi confidence convention: chi-square(1)
-        # quantile at cl_val (3.84146 for 95%). Pbar uses its own prescription.
         result = fermi_profile.upper_limit(
             lambda rate: self.res_tot_dw(pred*rate/sigmav0, marginalize, dw_in=dw_in)[0],
-            ll_null, sigmavmin, sigmavmax, float(stats.chi2.ppf(cl_val, 1)), step_size_scaling)
+            ll_null, sigmavmin, sigmavmax, profile_stats.upper_limit_threshold(cl_val), step_size_scaling)
         result.update(mass_GeV=float(mDM), confidence=float(cl_val),
                       profiled_J=bool(marginalize), n_dwarfs=len(dw_in),
                       dwarf_selection=dwarf_selection, dwarf_names=list(dw_in))
@@ -2528,6 +2517,8 @@ class MADDMRunCmd(cmd.CmdShell):
         """Tell where the recoil spectra of the current run are (with direct_modulation also the dRdt_* and
         dRdE_modul_avg_* files)."""
         run_dir = pjoin(self.dir_path, 'output', str(self.last_results.get('run', '')))
+        if getattr(self, '_output_level', 'all') == 'off':
+            return
         found = [name for name in names if os.path.isfile(pjoin(run_dir, name))]
         if found:
             logger.info('')
@@ -2556,18 +2547,30 @@ class MADDMRunCmd(cmd.CmdShell):
         else:
             i = 1
             while os.path.exists(pjoin(self.dir_path, 'output', 'run_%02d' %i)) or\
-                  os.path.exists(pjoin(self.dir_path, 'output', 'run_%02d_01' %i)):
+                  os.path.exists(pjoin(self.dir_path, 'output', 'run_%02d_01' %i)) or\
+                  os.path.exists(pjoin(self.dir_path, 'output', 'scan_run_%02d.txt' %i)):
                 i += 1
             self.run_name = 'run_%02d' % i
 
         self.ask_run_configuration(mode=[], force=force)
+        flux_mode = self.mode['indirect'] in ('flux_source', 'flux_earth')
+        if self.mode['indirect'] == 'flux_source' and self.maddm_card['cr_propagation_scheme'] == 'USER':
+            raise MadGraph5Error('USER propagation requires indirect=flux_earth. Select QUAINT, BIG or SLIM for flux_source.')
+        if self.mode['indirect'] == 'flux_earth':
+            try:
+                self._propagation_card = source_transport.ensure_card(pjoin(self.dir_path, 'Cards'))
+                source_transport.load_parameters(self._propagation_card,
+                                                 pbar_interface.cr_config.selection(self.maddm_card))
+            except (OSError, ValueError) as error:
+                raise MadGraph5Error(str(error)) from error
+        bound_switches = ('dwarf_limits', 'pbar_limits', 'gce_fit') if flux_mode else ('dwarf_limits', 'pbar_limits')
         all_indirect_bounds_off = bool(self.mode['indirect']) and not any(
-            pbar_interface.card_value(self.maddm_card, key, True)
-            for key in ('dwarf_limits', 'pbar_limits', 'gce_fit'))
+            pbar_interface.card_value(self.maddm_card, key, True) for key in bound_switches)
+        self._dbar_result, self._gce_result = {}, {}
+        self._shower_transport = {}
         if all_indirect_bounds_off and not self.in_scan_mode and not self.multinest_running:
             logger.warning(INDIRECT_BOUNDS_OFF_WARNING)
-        self._output_level = (self.maddm_card['save_output']
-                              if self.in_scan_mode or self.param_card_iterator else 'all')
+        self._output_level = self.maddm_card['save_output']
         mdm = self.param_card.get_value('mass', self.proc_characteristics['dm_candidate'][0])
         electron_mass_max = self.maddm_card['direct_electron_dm_mass_max']
         electron_recoil = self.mode['direct_electron'] and (
@@ -2605,10 +2608,19 @@ class MADDMRunCmd(cmd.CmdShell):
         os.mkdir(pjoin(self.dir_path, 'output', self.run_name))
         
 
-        output = pjoin(self.dir_path, 'output', self.run_name, 'maddm.out') 
-        exit_code = misc.call(['./maddm.x', pjoin('output', self.run_name, 'maddm.out')], cwd =self.dir_path)
-        if exit_code:
-            raise RuntimeError('maddm.x failed with exit code %s; inspect %s' % (exit_code, output))
+        output = pjoin(self.dir_path, 'output', self.run_name, 'maddm.out')
+        # Existing Fortran executables read the output argument into a 32-character buffer.
+        # Use a short relative path independently of the run name, then publish the file.
+        with tempfile.TemporaryDirectory(prefix='maddm-', dir=self.dir_path) as work_dir:
+            raw_output = pjoin(work_dir, 'maddm.out')
+            exit_code = misc.call(['./maddm.x', os.path.relpath(raw_output, self.dir_path)],
+                                  cwd=self.dir_path)
+            if os.path.isfile(raw_output):
+                os.replace(raw_output, output)
+            if exit_code:
+                raise RuntimeError('maddm.x failed with exit code %s; inspect %s' % (exit_code, output))
+            if not os.path.isfile(output):
+                raise RuntimeError('maddm.x did not write %s' % output)
         #Here we read out the results which the FORTRAN module dumped into a file
         #called 'maddm.out'. The format is such that the first line is always relic density
         # , second line is the nucleon scattering cross section (SI) for proton, third is SI
@@ -2633,7 +2645,7 @@ class MADDMRunCmd(cmd.CmdShell):
         alphaq_values = {"alpha_d": [], "alpha_u": [], "alpha_s": [], "alpha_c": [], "alpha_b": [], "alpha_t": [], "alpha_e": [] }
         electron_info = {}
 
-        with open(pjoin(self.dir_path, output)) as records:
+        with open(output) as records:
             for line in records:
                 # sigma*v, pbar_sv and mw_shm_sv records (indirect detection)
                 if self._read_fortran_indirect_record(line, mdm, result):
@@ -2727,8 +2739,8 @@ class MADDMRunCmd(cmd.CmdShell):
             limit = result.get('DD_LZ_limit', '')
             result['R_fog_Xe'] = dd_fog_ratio((inputs or {}).get('fog'), limit,
                                               result.get('SigmaN_fog_' + limit, -1.) if limit else -1.)
-            if inputs is not None:
-                # recoil spectra of the selected targets in dRdE_nucleon.dat (always computed)
+            if inputs is not None and self._output_level != 'off':
+                # Recoil spectra are a detailed output. The limits above use event counts.
                 from rapidd.calc_dRdE import DDrate_save
                 DDrate_save(self.maddm_card, alphaq_values, mdm, rapidd_out_path,
                             targets=self.maddm_card['direct_nucleon_targets'], halo_path=halo_path,
@@ -2749,11 +2761,10 @@ class MADDMRunCmd(cmd.CmdShell):
                 # (Xe, Si, Ar) are always computed, but written only if selected
                 from rapidd.calc_dRdE import DDrate_electron_save
                 from rapidd.core import halo_path_from_card
-                rapidd_out_path = pjoin(self.dir_path,'output', self.run_name)
-                # halo table of halo_velocity_profile and its parameters (the default table for the default SHM)
-                halo_path = halo_path_from_card(self.maddm_card, rapidd_out_path)
-                with warnings.catch_warnings():
-                    # a skipped crystal target (si with couplings needing W_2 ... W_5) is reported below
+                rapidd_output = (nullcontext(pjoin(self.dir_path, 'output', self.run_name))
+                                 if self._output_level != 'off' else tempfile.TemporaryDirectory())
+                with rapidd_output as rapidd_out_path, warnings.catch_warnings():
+                    halo_path = halo_path_from_card(self.maddm_card, rapidd_out_path)
                     warnings.filterwarnings('ignore', message='.* skipped: ')
                     result.update(DDrate_electron_save(self.maddm_card, alphaq_values, electron_info['dm_spin'],
                                                        electron_info['M_e'], mdm, rapidd_out_path,
@@ -2776,10 +2787,8 @@ class MADDMRunCmd(cmd.CmdShell):
             shutil.rmtree(pjoin(self.dir_path, 'output', self.run_name, 'halo_table_modulation'), ignore_errors=True)
 
         # Galactic velocity distribution of the annihilation rates (Halo_velocity.json, MW_relative_speed.dat)
-        if self.mode['indirect'] or self.mode['spectral']:
-            halo_model.write_velocity_diagnostics(pjoin(self.dir_path, 'output', self.run_name),
-                self.maddm_card, velocity_profile, self._mw_shm_rule,
-                write_grid=self._output_level != 'off')
+        halo_model.write_velocity_diagnostics(pjoin(self.dir_path, 'output', self.run_name),
+                                              self.maddm_card, velocity_profile, self._mw_shm_rule)
 
         self.last_results = result
         self.last_results['run'] = self.run_name
@@ -2818,31 +2827,24 @@ class MADDMRunCmd(cmd.CmdShell):
         # initialize important variables at zero
         ## cross section contributions from different directories
         self.indirect_directories_cross_section_contribution = dict(zip(['Indirect_tree_cont', 'Indirect_tree_line', 'Indirect_LI_cont', 'Indirect_LI_line'], [0., 0., 0., 0.]))
-        ## Spectra object
-        # Eliminate antideuterons spectra in case of fast
-        if self.maddm_card['indirect_flux_source_method']!='pythia8':
-            #for key in ['He3x','He4x','Dx','DxS','DxAWF','Dxpcoals','pxP']:
-            for key in ['He3x','He4x','DxS','DxAWF','Dxpcoals','pxP']:
-                self.Spectra.spectra_id.pop(key,None)
-                            
-            #for key in ['antideuterons_spherical','antideuterons_AWF','antideuterons_pcoalsigma','antideuterons','antihelions3_spherical','antihelions4_spherical','antiprotonsP']:
-            for key in ['antideuterons_spherical','antideuterons_AWF','antideuterons_pcoalsigma','antihelions3_spherical','antihelions4_spherical','antiprotonsP']:
-                self.Spectra.errors.pop(key,None)
-                self.Spectra.spectra.pop(key,None)
-                self.Spectra.flux_source.pop(key,None)
-        #lo scan funziona con le lineee
-        else:
+        # Set up a fresh spectrum set at each point, including mode-10 variants.
+        self.Spectra = Spectra()
+        self._dbar_comparison = False
+        if flux_mode and self._showered_source():
             py8card = Indirect_PY8Card(pjoin(self.dir_path, 'Cards', 'pythia8_card.dat'))
-            if py8card['Main:methodDbar'] != 10:
-                for key in ['He3x','He4x','DxS','DxAWF','Dxpcoals','pxP']:
-                    self.Spectra.spectra_id.pop(key,None)
-                            
-                for key in ['antideuterons_spherical','antideuterons_AWF','antideuterons_pcoalsigma','antihelions3_spherical','antihelions4_spherical','antiprotonsP']:
-                    self.Spectra.errors.pop(key,None)
-                    self.Spectra.spectra.pop(key,None)
-                    self.Spectra.flux_source.pop(key,None)
-        
-        self.Spectra.initialize_spectra()
+            self._dbar_comparison = py8card['Main:methodDbar'] == 10
+        if self._dbar_comparison:
+            for species in ('antideuterons_pcoal', 'antideuterons_GWF'):
+                self.Spectra.spectra[species] = []
+                self.Spectra.errors[species] = []
+        else:
+            for key in ('He3x', 'He4x', 'DxS', 'DxAWF', 'Dxpcoals', 'pxP'):
+                species = self.Spectra.spectra_id.pop(key)
+                self.Spectra.spectra.pop(species, None)
+                self.Spectra.errors.pop(species, None)
+                self.Spectra.flux_source.pop(species, None)
+            for collection in (self.Spectra.spectra, self.Spectra.errors, self.Spectra.flux_source):
+                collection.pop('antiprotonsPrimordial', None)
 
         if self.mode['indirect']:
             earth_mode = self.mode['indirect'] == 'flux_earth'
@@ -2851,7 +2853,10 @@ class MADDMRunCmd(cmd.CmdShell):
                 self._prompt_event_error = 'optional Pythia source shower is unavailable'
             for directory in [d for d, v in self.indirect_directories.items() if 'cont' in d and v]:
                 halo_vel = self.maddm_card['vave_indirect_cont']
-                if earth_mode and not (self._two2twoLO and 'tree' in directory):
+                if (self.mode['indirect'] == 'sigmav' and self.maddm_card['sigmav_method'] == 'madevent'
+                        and not (self._two2twoLO and 'tree' in directory)):
+                    self._survey_dwarf_rates(force, directory, halo_vel, mdm)
+                elif earth_mode and not (self._two2twoLO and 'tree' in directory):
                     if source_shower and not self._prompt_event_error:
                         try:
                             self.launch_indirect(force, directory, halo_vel)
@@ -2882,10 +2887,14 @@ class MADDMRunCmd(cmd.CmdShell):
 
         if self.mode['indirect']:
             self.calculate_pbar_limits(mdm, force=force)
+        if flux_mode:
             self.calculate_dbar_events(mdm, force=force)
             self.calculate_gce_fit(mdm, force=force)
             if self.mode['indirect'] == 'flux_earth':
-                self.calculate_cr_earth(mdm, force=force)
+                self.calculate_cr_earth(mdm, force=force, species_list=cr_earth.ACTIVE)
+                if self._output_level != 'off':
+                    shutil.copyfile(self._propagation_card, pjoin(self.dir_path, 'output', self.run_name,
+                                                                  source_transport.CARD_NAME))
 
         if not self.in_scan_mode and not self.multinest_running:
             self.print_results()
@@ -2983,17 +2992,20 @@ class MADDMRunCmd(cmd.CmdShell):
                 if self.mode['indirect']:
                     order.append('taacsID')
                     order.append('tot_SM_xsec')
-                    order.extend(['Fermi_sigmav', 'Fermi_n_dwarfs', 'ID_all_bounds_disabled'])
-                    order.extend(pbar_interface.NUMERIC_KEYS)
-                    order.append('Fermi_model_sigmav')
-                    order.extend(dbar_interface.NUMERIC_KEYS)
-                    order.extend(gce_interface.NUMERIC_KEYS)
+                    order.append('ID_all_bounds_disabled')
+                    if flux_mode:
+                        order.extend(['Fermi_sigmav', 'Fermi_n_dwarfs', 'Fermi_model_sigmav'])
+                        order.extend(pbar_interface.NUMERIC_KEYS)
+                        order.extend(dbar_interface.NUMERIC_KEYS)
+                        order.extend(gce_interface.NUMERIC_KEYS)
+                    else:
+                        order.append('AMS02_pbar_velocity')
                     order.extend(sorted(k for k in self.last_results if k.startswith('AMS02_pbar_') and '#' in k))
 
-                if self.last_results['xsi'] >0 and self.last_results['xsi'] <1: # thermal and non thermal case 
-                   order = order + ['pvalue_th','like_th','pvalue_nonth','like_nonth']
-                else:
-                   order = order + ['pvalue_nonth','like_nonth']
+                if flux_mode:
+                    order.extend(['pvalue_nonth', 'like_nonth'])
+                    if 0 < self.last_results['xsi'] < 1:
+                        order.extend(['pvalue_th', 'like_th'])
 
                 if str(self.mode['indirect']).startswith('flux'):
                    #for channel in self.Spectra.spectra.keys(): #['neutrinos_e', 'neutrinos_mu' , 'neutrinos_tau']
@@ -3023,37 +3035,26 @@ class MADDMRunCmd(cmd.CmdShell):
                         order.append(str_part + "peak_%d_error"  % (i+1))
 
             # remove elements which have not been computed
-            order[:] = [elem for elem in order if elem in list(self.last_results.keys())]
+            order[:] = list(dict.fromkeys(elem for elem in order if elem in self.last_results))
 
             run_name = str(self.run_name).rsplit('_',1)[0]
             summary_file = pjoin(self.dir_path, 'output','scan_%s.txt' % run_name)
-            line_spectrum_logging_file = pjoin(self.dir_path, 'output','line_spectrum_scan_%s.log' % run_name)
 
-            # scan summary for observables
-            self.write_scan_output(out_path = summary_file , keys = order, header = True )
-            self.write_scan_output(out_path = summary_file , keys = order )
-
-            with misc.TMP_variable(self, 'in_scan_mode', True):
-                with misc.MuteLogger(names=['cmdprint','madevent','madgraph','madgraph.plugin'],levels=[50,50,50,20]):
-
-                    for i,card in enumerate(param_card_iterator):
-                        card.write(pjoin(self.dir_path,'Cards','param_card.dat'))
-                        self.exec_cmd("launch -f -n %s_%02d" % (run_name, i+2),
-                                       precmd=True, postcmd=True, errorhandling=False)
-                        for par,val in zip(param_card_iterator.param_order, param_card_iterator.itertag):
-                            self.last_results[par] = val
-                        self.write_scan_output(out_path = summary_file , keys = order, header = False)
-
-                        ### the following three lines are added by chiara to check the widht = auto function 
-                        # self._param_card = param_card_mod.ParamCard('/Users/arina/Documents/physics/software/maddm_dev2/test_width/Cards/param_card.dat')
-                        # width = self.param_card.get_value('width', 5000000)
-                        # logger.warning('--> try again WY0: %.2e' % width)
-                        #<=-------------- Mihailo commented out max_col = 10
-                        #logger.info('Results for the point \n' + param_card_iterator.write_summary(None, order, lastline=True,nbcol=10)[:-1])#, max_col=10)[:-1])
-                        
-                        #self.save_remove_output(scan = True)
-
-            param_card_iterator.write(pjoin(self.dir_path,'Cards','param_card.dat'))
+            # Restore the scan definition so an interrupted scan can be rerun.
+            try:
+                self.write_scan_output(out_path=summary_file, keys=order, header=True)
+                self.write_scan_output(out_path=summary_file, keys=order)
+                with misc.TMP_variable(self, 'in_scan_mode', True):
+                    with misc.MuteLogger(names=['cmdprint','madevent','madgraph','madgraph.plugin'],
+                                         levels=[50,50,50,20]):
+                        for i, card in enumerate(param_card_iterator, start=2):
+                            card.write(pjoin(self.dir_path, 'Cards', 'param_card.dat'))
+                            self.exec_cmd("launch -f -n %s_%02d" % (run_name, i),
+                                          precmd=True, postcmd=True, errorhandling=False)
+                            self.last_results.update(zip(param_card_iterator.param_order, param_card_iterator.itertag))
+                            self.write_scan_output(out_path=summary_file, keys=order)
+            finally:
+                param_card_iterator.write(pjoin(self.dir_path, 'Cards', 'param_card.dat'))
 
     def launch_direct_electron(self):
 
@@ -3357,12 +3358,12 @@ class MADDMRunCmd(cmd.CmdShell):
                 self.read_py8spectra(directories)
                 logger.info('Prepared %s source spectra', method)
             else:
-                logger.info('Prompt source spectra unavailable: %s. Continuing with bundled charged fluxes.',
+                logger.info('Prompt source spectra unavailable: %s.',
                             self._prompt_event_error)
         except (ModuleMissing, ValueError, RuntimeError, OSError, MadGraph5Error) as error:
             if self.mode['indirect'] != 'flux_earth':
                 raise
-            logger.warning('Prompt source spectra unavailable: %s. Continuing with bundled charged fluxes.', error)
+            logger.warning('Prompt source spectra unavailable: %s.', error)
             self.Spectra.initialize_spectra()
 
         self.calculate_fermi_limits(mdm)
@@ -3395,37 +3396,48 @@ class MADDMRunCmd(cmd.CmdShell):
             if os.path.isfile(stale):
                 os.remove(stale)
             return
+        import json
+
+        diagnostic_path = pjoin(self.dir_path, 'output', self.run_name, 'Fermi_dSph_limits.json')
         if self.mode['indirect'] == 'sigmav':
+
             self.last_results['Fermi_model_sigmav'] = -1.
             self.last_results['Fermi_limit_mode'] = 'tabulated_channels'
             self.last_results['Fermi_status'] = 'tabulated_channels'
-            valid_velocity = self.vave_indirect_cont_range[0] <= self.maddm_card['vave_indirect_cont'] <= self.vave_indirect_cont_range[1]
-            for key in list(self.last_results):
+            velocity = self.maddm_card['vave_indirect_cont']
+            valid_velocity = self.vave_indirect_cont_range[0] <= velocity <= self.vave_indirect_cont_range[1]
+            channels, omitted = [], []
+            total = 0.
+            for key, rate in list(self.last_results.items()):
                 if not key.startswith('taacsID#'):
                     continue
-                process = self.str_processes[key.split('#', 1)[1]]
+                name = key.split('#', 1)[1]
+                process = self.str_processes[name]
                 if self.is_spectral_finalstate(process):
                     continue
                 final = list(map(int, process.final_states))
                 if len(final) == 2 and final[0] == -final[1]:
                     final = [abs(final[0]), -abs(final[0])]
                 limit = self.limits.ID_max(mdm, '.'.join(map(str, final))) if valid_velocity else -1.
-                self.last_results['lim_'+key] = (limit*self.norm_Majorana_Dirac()/4.) if limit > 0 else -1.
-            omitted = []
-            total = 0.
-            for key, rate in self.last_results.items():
-                if not key.startswith('taacsID#') or rate <= 0:
-                    continue
-                process = self.str_processes[key.split('#', 1)[1]]
-                if self.is_spectral_finalstate(process):
-                    continue
-                total += rate
-                final = tuple(sorted(map(int, process.final_states)))
-                if final not in pbar_interface.PDG_CHANNELS:
-                    omitted.append(dict(process=key.split('#', 1)[1], sigmav_cm3s=float(rate)))
-            missing = sum(r['sigmav_cm3s'] for r in omitted)
+                upper = float(limit*self.norm_Majorana_Dirac()/4.) if np.isfinite(limit) and limit > 0 else None
+                self.last_results['lim_'+key] = upper if upper is not None else -1.
+                row = dict(process=name, final_states=final, sigmav_cm3s=float(rate), sigmav95_cm3s=upper)
+                if upper is None:
+                    row['reason'] = ('no_tabulated_limit' if valid_velocity else 'outside_dwarf_velocity_range')
+                channels.append(row)
+                if rate > 0:
+                    total += rate
+                    if tuple(sorted(final)) not in pbar_interface.PDG_CHANNELS:
+                        omitted.append(dict(process=name, sigmav_cm3s=float(rate)))
+            missing = sum(row['sigmav_cm3s'] for row in omitted)
             pbar_interface.record_omissions(self.last_results, 'Fermi', dict(unsupported=omitted,
                 omitted_sigmav_cm3s=missing, omitted_fraction=missing/total if total else 0.))
+            detail = dict(status='tabulated_channels', bound_source='Fermi-LAT dwarf channel tables',
+                          mass_GeV=float(mdm), vave_indirect_cont=float(velocity),
+                          combined_limit_evaluated=False, sigmav95_cm3s=None, channels=channels)
+            with open(diagnostic_path, 'w') as out:
+                json.dump(detail, out, indent=2, allow_nan=False)
+                out.write('\n')
             return
 
         source_method = self.maddm_card['indirect_flux_source_method'].lower()
@@ -3436,12 +3448,20 @@ class MADDMRunCmd(cmd.CmdShell):
         if halo_vel < self.vave_indirect_cont_range[0] or halo_vel > self.vave_indirect_cont_range[1]:
            logger.error('The DM velocity in the dwarfs halo is not in the [3*10^-6 - 1.5*10^-4]/c range - will not calculate Fermi limits!')        
            logger.error('Please rerun with the correct velocity to re-calculate the correct sigmav for Fermi limits.')
+           self.last_results['Fermi_status'] = 'outside_dwarf_velocity_range'
+           with open(diagnostic_path, 'w') as out:
+               json.dump(dict(status=self.last_results['Fermi_status'], mass_GeV=float(mdm),
+                              vave_indirect_cont=float(halo_vel)), out, indent=2)
+               out.write('\n')
            return 0
-    
+
         x, gammas = self.Spectra.spectra['x'] , self.Spectra.spectra['gammas']
         self.last_results['Fermi_limit_mode'] = 'combined_spectrum'
         if len(gammas) == 0:
             self.last_results['Fermi_status'] = 'missing_gamma_spectrum'
+            with open(diagnostic_path, 'w') as stream:
+                json.dump(dict(status='missing_gamma_spectrum', mass_GeV=float(mdm)), stream, indent=2)
+                stream.write('\n')
             logger.info('Combined Fermi dSph limit unavailable: no prompt gamma spectrum')
             return
         indirect_compat.validate_spectrum(x, gammas, 'Combined gamma spectrum')
@@ -3458,8 +3478,7 @@ class MADDMRunCmd(cmd.CmdShell):
             self.last_results['Fermi_sigmav'] = sigmav # returns Fermi exp UL
             self.last_results['Fermi_status'] = 'ok' if np.isfinite(sigmav) and sigmav > 0 else 'no_gamma_signal'
             if hasattr(self.Fermi, 'last_limit'):
-                import json
-                with open(pjoin(self.dir_path, 'output', self.run_name, 'Fermi_dSph_limits.json'), 'w') as out:
+                with open(diagnostic_path, 'w') as out:
                     detail = dict(self.Fermi.last_limit)
                     omitted = self.last_results.get('ID_omitted_channels', {}).get('Fermi', [])
                     detail.update(unsupported=omitted,
@@ -3534,6 +3553,8 @@ class MADDMRunCmd(cmd.CmdShell):
     def _survey_dwarf_rates(self, force, directory, halo_vel, mass):
         """Retain the dwarf channel rates when no source event sample is needed."""
         rows = self.launch_indirect(force, directory, None, shm_speed=math.sqrt(3.)*halo_vel)
+        if not rows:
+            raise RuntimeError('No MadEvent channel rates from '+directory)
         valid_velocity = self.vave_indirect_cont_range[0] <= halo_vel <= self.vave_indirect_cont_range[1]
         for name, (rate, error) in rows.items():
             process = StrProcess(name, self.processes_names_map)
@@ -3668,9 +3689,15 @@ class MADDMRunCmd(cmd.CmdShell):
                         with open(path, 'rb') as stream:
                             backup[path] = stream.read()
                 self.last_results = {}
-                self.launch_indirect(force, directory, self.maddm_card['vave_indirect_pbar'])
-                records.extend(self._pbar_process_record(key[len('taacsID#'):], rate, directory)
-                               for key, rate in self.last_results.items() if key.startswith('taacsID#'))
+                speed = self.maddm_card['vave_indirect_pbar']
+                if pbar_interface.card_value(self.maddm_card, 'sigmav_method') == 'madevent':
+                    rows = self.launch_indirect(force, directory, None, shm_speed=math.sqrt(3.)*speed)
+                    records.extend(dict(self._pbar_process_record(name, rate, directory+'_survey'),
+                                        integration_error_cm3s=error) for name, (rate, error) in rows.items())
+                else:
+                    self.launch_indirect(force, directory, speed)
+                    records.extend(self._pbar_process_record(key[len('taacsID#'):], rate, directory)
+                                   for key, rate in self.last_results.items() if key.startswith('taacsID#'))
         finally:
             self.last_results, self.str_processes = original_results, original_processes
             self.run_name = original_name
@@ -3689,11 +3716,106 @@ class MADDMRunCmd(cmd.CmdShell):
             raise RuntimeError('Missing Milky Way rates for generated processes: %s' % ', '.join(sorted(missing)))
         return records
 
+    def _showered_source(self):
+        return self.maddm_card['indirect_flux_source_method'].lower() in ('pythia8', 'vincia')
+
+    def _showered_continuum_rates(self, records):
+        return [row for row in records if
+                self.last_results.get('taacsID#'+row['process'], 0.) > 0 and
+                not self.is_spectral_finalstate(self.str_processes[row['process']])]
+
+    def _transport_shower(self, species, mdm, records):
+        """Build one transported injection per species and reuse it across analyses."""
+        if species not in self._shower_transport:
+            particle = {'pbar': 'antiprotons', 'dbar': 'antideuterons'}[species]
+            method = self.maddm_card['indirect_flux_source_method'].lower()
+            factor = self.norm_Majorana_Dirac()
+            if self._showered_source():
+                spectra = self.Spectra.spectra
+                if species == 'dbar' and not len(spectra.get(particle, ())):
+                    particle = 'antideuterons_AWF'  # Pythia comparison mode.
+                logx, yields = spectra.get('log10x', []), spectra.get(particle, [])
+                source_method = {'pythia8': 'Pythia8', 'vincia': 'Vincia'}[method]
+                continuum = self._showered_continuum_rates(records)
+                rate = sum(row['sigmav_cm3s'] for row in continuum)
+                omitted = [dict(process=row['process'], sigmav_cm3s=row['sigmav_cm3s'],
+                                reason='continuum process without a shower contribution')
+                           for row in records if row not in continuum and row['sigmav_cm3s'] > 0.
+                           and not self.is_spectral_finalstate(self.str_processes[row['process']])]
+                missing_rate = sum(row['sigmav_cm3s'] for row in omitted)
+                all_rate = rate + missing_rate
+                mixture = dict(status='ok' if rate else 'zero_rate', total_sigmav_cm3s=rate,
+                               all_channels_sigmav_cm3s=all_rate, branching={}, unsupported=omitted,
+                               omitted_sigmav_cm3s=missing_rate,
+                               omitted_fraction=missing_rate/all_rate if all_rate else 0., warnings=[
+                                   'The shower spectral shape is generated at the continuum velocity. '
+                                   'Its normalization uses the Milky Way rate of the showered processes.']
+                               + pbar_interface.omission_warnings(omitted))
+                if all_rate and not rate:
+                    raise source_transport.TransportUnavailable('No Milky Way continuum channel has a matching shower')
+            else:
+                source_method = 'CosmiXs' if method == 'cosmixs' else 'PPPC4DMID'
+                candidates = self.proc_characteristics['dm_candidate']
+                mixture = pbar_interface.channel_mixture(records, candidates[0], factor)
+                if mixture['status'] not in ('ok', 'zero_rate'):
+                    raise source_transport.TransportUnavailable('No supported tabulated injection for ' + species)
+                logx, yields = [], []
+                if mixture['status'] == 'ok':
+                    kind = {'cosmixs': 'ew', 'pppc4dmid_ew': 'pppc_ew'}.get(method, 'pppc')
+                    directory = self.options.get('pppc4dmid_path')
+                    tables = self.Spectra.load_tabulated_sourcespectra(directory, kind=kind) if directory else None
+                    if tables is None or particle not in tables:
+                        raise source_transport.TransportUnavailable('Missing ' + source_method + ' injection table for ' + species)
+                    logx = np.log10(tables['x'])
+                    columns = tables[particle][str(tables['Masses'][0])]
+                    aliases = {'nu_e_nu_e': 'nu_e', 'nu_mu_nu_mu': 'nu_mu',
+                               'nu_tau_nu_tau': 'nu_tau', 'AA': 'gammagamma', 'AZ': 'gammaZ'}
+                    yields = np.zeros_like(logx)
+                    missing = []
+                    for channel, fraction in mixture['branching'].items():
+                        name = aliases.get(channel, channel)
+                        if channel in ('uu', 'dd', 'ss') and name not in columns:
+                            name = 'qq'
+                        if name not in columns:
+                            missing.append(channel)
+                            continue
+                        yields += fraction * self.Spectra.interpolate_spectra(tables, mdm, particle, name)
+                    if missing:
+                        missing_fraction = sum(mixture['branching'][channel] for channel in missing)
+                        covered_fraction = 1. - missing_fraction
+                        if covered_fraction <= 0.:
+                            raise source_transport.TransportUnavailable(
+                                'No ' + source_method + ' injection for ' + species + ': ' + ', '.join(missing))
+                        omitted = [dict(process=channel, sigmav_cm3s=mixture['partial_rates_cm3s'][channel],
+                                        reason='no ' + source_method + ' injection for ' + species)
+                                   for channel in missing]
+                        mixture['unsupported'].extend(omitted)
+                        mixture['warnings'].extend(pbar_interface.omission_warnings(omitted))
+                        mixture['omitted_sigmav_cm3s'] += sum(row['sigmav_cm3s'] for row in omitted)
+                        mixture['omitted_fraction'] = mixture['omitted_sigmav_cm3s']/mixture['all_channels_sigmav_cm3s']
+                        mixture['total_sigmav_cm3s'] *= covered_fraction
+                        mixture['branching'] = {channel: fraction/covered_fraction
+                                                for channel, fraction in mixture['branching'].items()
+                                                if channel not in missing}
+                        yields /= covered_fraction
+            if mixture['status'] == 'zero_rate':
+                logx, yields = [-2., -1.], [0., 0.]
+            mixture['prediction_scope'] = 'runtime_continuum_spectrum'
+            path = getattr(self, '_propagation_card', source_transport.DEFAULT_CARD)
+            template = source_transport.build_template(
+                species, mdm, logx, yields, factor, self.maddm_card,
+                propagation_card=path, source_method=source_method)
+            template.metadata['spectrum_species'] = particle
+            if self._showered_source():
+                template.metadata['spectrum_vave_over_c'] = self.maddm_card['vave_indirect_cont']
+            self._shower_transport[species] = (mixture, template)
+        return self._shower_transport[species]
+
     def calculate_pbar_limits(self, mdm, force=False):
         """Combine two-body MW channels and profile the AMS-02 pbar likelihood."""
         halo = self._mw_velocity_info()
         velocity = halo['velocity']
-        pbar_interface.save_plot(pjoin(self.dir_path, 'output', self.run_name), enabled=False)
+        level = getattr(self, '_output_level', 'all')
         self.last_results.update(pbar_interface.empty_observables(velocity))
         if not pbar_interface.card_value(self.maddm_card, 'pbar_limits', True):
             self.last_results['AMS02_pbar_status'] = 'disabled'
@@ -3709,22 +3831,21 @@ class MADDMRunCmd(cmd.CmdShell):
                 raise ValueError('Require 0 < vave_indirect_pbar < 0.01')
             records = self._get_milky_way_rates(force)
             if getattr(self, 'mode', {}).get('indirect') == 'sigmav':
-                profiled = not pbar_interface.cr_config.native_channel_limits(self.maddm_card)
-                lookup = self.limits.PBAR_max
-                if profiled:
-                    if not hasattr(self, '_pbar_engine'):
-                        self._pbar_engine = pbar_interface.AntiprotonLimits()
-                    lookup = lambda mass, final, **settings: self._pbar_engine.channel_limit(
-                        mass, final, card=self.maddm_card, **settings)
                 result = pbar_interface.evaluate_channel_limits(mdm, records,
                     self.proc_characteristics['dm_candidate'][0], self.norm_Majorana_Dirac(),
-                    self.last_results['xsi'], self.maddm_card, lookup, profiled=profiled)
+                    self.last_results['xsi'], self.maddm_card, self.limits.PBAR_max)
+                for warning in result.get('configuration_warnings', ()):
+                    self._warn_dd_once('pbar_rate_table', warning)
             else:
                 if not hasattr(self, '_pbar_engine'):
                     self._pbar_engine = pbar_interface.AntiprotonLimits()
+                runtime = self._transport_shower('pbar', mdm, records) if self.mode['indirect'] == 'flux_earth' else None
                 result = self._pbar_engine.evaluate(mdm, records,
                     self.proc_characteristics['dm_candidate'][0], self.norm_Majorana_Dirac(),
-                    self.last_results['xsi'], self.maddm_card)
+                    self.last_results['xsi'], self.maddm_card, runtime=runtime)
+        except source_transport.TransportUnavailable as error:
+            result = dict(status='transport_unavailable', reason=str(error), velocity=float(velocity))
+            logger.warning('AMS-02 antiproton bound unavailable: %s', error)
         except (ImportError, ValueError, RuntimeError, KeyError, TypeError, OSError, OverflowError) as error:
             result = dict(status='calculation_error', reason=str(error), velocity=float(velocity))
             logger.warning('AMS-02 antiproton bound unavailable: %s', error)
@@ -3732,12 +3853,12 @@ class MADDMRunCmd(cmd.CmdShell):
         self.last_results.update(pbar_interface.observables(result, velocity))
         self._pbar_result = result
         pbar_interface.record_omissions(self.last_results, 'AMS02_pbar', result)
-        detailed = getattr(self, '_output_level', 'all') != 'off'
+        flux_mode = self.mode['indirect'] != 'sigmav'
         pbar_interface.write_outputs(pjoin(self.dir_path, 'output', self.run_name), result,
-                                     getattr(self, '_pbar_engine', None), detailed=detailed)
+                                     getattr(self, '_pbar_engine', None), detailed=level != 'off')
         try:
             plot = pbar_interface.save_plot(pjoin(self.dir_path, 'output', self.run_name),
-                    enabled=detailed and pbar_interface.card_value(self.maddm_card, 'pbar_plot', True))
+                    enabled=flux_mode and level == 'all' and pbar_interface.card_value(self.maddm_card, 'pbar_plot', True))
             if plot:
                 logger.info('AMS-02 antiproton comparison saved in: %s', plot)
         except (ImportError, ValueError, OSError, RuntimeError) as error:
@@ -3756,83 +3877,110 @@ class MADDMRunCmd(cmd.CmdShell):
                 records = self._get_milky_way_rates(force)
                 if not hasattr(self, '_dbar_engine'):
                     self._dbar_engine = dbar_interface.AntideuteronEvents()
+                runtime = self._transport_shower('dbar', mdm, records) if self.mode['indirect'] == 'flux_earth' else None
                 result = self._dbar_engine.evaluate(mdm, records,
                     self.proc_characteristics['dm_candidate'][0], self.norm_Majorana_Dirac(),
-                    self.last_results['xsi'], self.maddm_card, getattr(self, '_pbar_result', None))
+                    self.last_results['xsi'], self.maddm_card, getattr(self, '_pbar_result', None),
+                    runtime=runtime)
                 result.update(self._mw_velocity_info())
+            except source_transport.TransportUnavailable as error:
+                result.update(status='transport_unavailable', reason=str(error))
+                logger.warning('Dbar event forecast unavailable: %s', error)
             except (ImportError, ValueError, RuntimeError, KeyError, TypeError, OSError, OverflowError) as error:
                 result = dict(status='calculation_error', reason=str(error))
                 logger.warning('Dbar event forecast unavailable: %s', error)
         self._dbar_result = result
         pbar_interface.record_omissions(self.last_results, 'Dbar', result)
         self.last_results.update(dbar_interface.observables(result))
-        detailed = getattr(self, '_output_level', 'all') != 'off'
-        dbar_interface.write_outputs(pjoin(self.dir_path, 'output', self.run_name), result, detailed=detailed)
-        if detailed and pbar_interface.card_value(self.maddm_card,'dbar_plot',True):
+        level = getattr(self, '_output_level', 'all')
+        dbar_interface.write_outputs(pjoin(self.dir_path, 'output', self.run_name), result,
+                                     detailed=level != 'off')
+        if level == 'all' and pbar_interface.card_value(self.maddm_card, 'dbar_plot', True):
             try:
                 dbar_interface.save_plot(pjoin(self.dir_path,'output',self.run_name),result)
             except (ImportError,ValueError,RuntimeError,OSError) as error:
                 logger.warning('Dbar plot unavailable: %s',error)
 
     def calculate_gce_fit(self, mdm, force=False):
-        result=dict(status='disabled')
-        if pbar_interface.card_value(self.maddm_card,'gce_fit',True):
+        if self.mode['indirect'] == 'sigmav':
+            return
+        result = dict(status='disabled')
+        if pbar_interface.card_value(self.maddm_card, 'gce_fit', True):
             try:
-                records = self._get_milky_way_rates(force)
-                if not hasattr(self,'_gce_engine'):self._gce_engine=gce_interface.GCEFit()
-                runtime=None
-                # Multi-body spectra can be used without a fictitious two-body
-                # mapping when their source calculation used this same velocity.
-                if (getattr(self, '_mw_shm_rule', None) is None and str(self.mode['indirect']).startswith('flux')
-                        and self.maddm_card['vave_indirect_cont']==self.maddm_card['vave_indirect_pbar']
-                        and self.maddm_card['indirect_flux_source_method'].lower() in ('pythia8', 'vincia')
-                        and not any(len(r['final_states'])==2 and '22' in map(str,r['final_states']) and r['sigmav_cm3s']>0 for r in records)):
-                    x=self.Spectra.spectra.get('x',[])
-                    photons=self.Spectra.spectra.get('gammas',[])
-                    if len(x)>1 and len(photons)==len(x):
-                        f=indirect_compat.photon_spectrum(mdm,x,photons)
-                        runtime=lambda e:np.array([f(float(v)) for v in np.atleast_1d(e)])
-                result=self._gce_engine.evaluate(mdm,records,self.proc_characteristics['dm_candidate'][0],
-                    self.norm_Majorana_Dirac(),self.maddm_card,runtime_spectrum=runtime)
-                result.update(self._mw_velocity_info())
+                method = self.maddm_card['indirect_flux_source_method'].lower()
+                showered = self._showered_source()
+                runtime, source = None, None
+                if showered:
+                    spectra = self.Spectra.spectra
+                    x, photons = spectra.get('x', []), spectra.get('gammas', [])
+                    if len(x) > 1 and len(photons) == len(x):
+                        photon_spectrum = indirect_compat.photon_spectrum(mdm, x, photons)
+                        runtime = lambda e: np.array([photon_spectrum(float(v)) for v in np.atleast_1d(e)])
+                        source = 'MadDM %s prompt continuum photon spectrum' % method
+                if showered and runtime is None:
+                    result = dict(status='missing_shower_spectrum', reason=(
+                        'GCE in flux mode requires the prompt photon spectrum from a completed Pythia8/Vincia shower.'))
+                else:
+                    records = self._get_milky_way_rates(force)
+                    if not hasattr(self, '_gce_engine'):
+                        self._gce_engine = gce_interface.GCEFit(load_cosmixs=runtime is None)
+                    if runtime is not None:
+                        # Only continuum processes with a nonzero contribution to the
+                        # generated source spectrum are represented in this template.
+                        records = self._showered_continuum_rates(records)
+                    result = self._gce_engine.evaluate(
+                        mdm, records, self.proc_characteristics['dm_candidate'][0],
+                        self.norm_Majorana_Dirac(), self.maddm_card,
+                        runtime_spectrum=runtime, runtime_source=source)
+                    result.update(self._mw_velocity_info())
+                    if runtime is not None and result['status'] == 'ok':
+                        source_velocity = self.maddm_card['vave_indirect_cont']
+                        result['spectrum_vave_over_c'] = source_velocity
+                        if (result['velocity_model'] == 'halo' or
+                                source_velocity != result['velocity']):
+                            result['assumptions'].append(
+                                'The Pythia/Vincia spectral shape was generated at the continuum velocity. '
+                                'The model normalization uses the covered-channel Milky Way rate. '
+                                'The same shape is assumed for both velocity prescriptions.')
             except (ValueError,RuntimeError,KeyError,TypeError,OSError,OverflowError) as error:
-                result=dict(status='calculation_error',reason=str(error))
-                logger.warning('GCE fit unavailable: %s',error)
+                result = dict(status='calculation_error', reason=str(error))
+                logger.warning('GCE fit unavailable: %s', error)
         self._gce_result=result
         pbar_interface.record_omissions(self.last_results, 'GCE', result)
         self.last_results.update(gce_interface.observables(result))
         out=pjoin(self.dir_path,'output',self.run_name)
-        detailed = getattr(self, '_output_level', 'all') != 'off'
-        gce_interface.write_outputs(out,result,plot=False,detailed=detailed and result.get('status') != 'disabled')
-        if detailed and result.get('status')=='ok' and pbar_interface.card_value(self.maddm_card,'gce_plot',True):
+        level = getattr(self, '_output_level', 'all')
+        gce_interface.write_outputs(out, result, plot=False,
+                                    detailed=level != 'off' and result.get('status') != 'disabled')
+        if level == 'all' and result.get('status') == 'ok' and pbar_interface.card_value(self.maddm_card, 'gce_plot', True):
             try:
-                gce_interface.write_outputs(out,result,plot=True)
+                gce_interface.save_plot(out, result)
             except (ImportError,ValueError,RuntimeError,OSError) as error:
                 logger.warning('GCE plot unavailable: %s',error)
 
-    def calculate_cr_earth(self, mdm, force=False):
-        """Write charged fluxes in flux_earth mode even when limits are disabled."""
+    def calculate_cr_earth(self, mdm, force=False, *, species_list):
+        """Save the Galactic charged fluxes and their top-of-atmosphere counterparts."""
         out = pjoin(self.dir_path, 'output', self.run_name)
         if not hasattr(self, '_cr_earth_engine'):
             self._cr_earth_engine = cr_earth.EarthFluxes()
-        try:
-            candidates = self.proc_characteristics['dm_candidate']
-            if len(candidates) != 1:
-                raise ValueError('Charged-flux tables require one DM species')
-            factor = self.norm_Majorana_Dirac()
-            mixture = pbar_interface.channel_mixture(self._get_milky_way_rates(force), candidates[0], factor)
-        except (ValueError, KeyError, OSError, TypeError, RuntimeError) as error:
-            mixture = dict(status='calculation_error', reason=str(error))
         results = {}
-        for species in cr_earth.ACTIVE:
+        for species in species_list:
             try:
-                results[species] = self._cr_earth_engine.evaluate(species, mdm, mixture, factor,
-                    self.last_results['xsi'], self.maddm_card, getattr(self, '_pbar_result', None)) if (
-                    mixture['status'] in ('ok', 'zero_rate')) else dict(mixture)
+                candidates = self.proc_characteristics['dm_candidate']
+                if len(candidates) != 1:
+                    raise ValueError('Charged-flux calculations require one DM species')
+                factor = self.norm_Majorana_Dirac()
+                records = self._get_milky_way_rates(force)
+                mixture, template = self._transport_shower(species, mdm, records)
+                results[species] = self._cr_earth_engine.evaluate(
+                    species, mdm, mixture, factor, self.last_results['xsi'], self.maddm_card,
+                    getattr(self, '_pbar_result', None), template=template)
+                pbar_interface.record_omissions(self.last_results, 'CR_Earth', mixture)
+            except source_transport.TransportUnavailable as error:
+                results[species] = dict(status='transport_unavailable', reason=str(error))
             except (ValueError, KeyError, OSError, TypeError, RuntimeError) as error:
                 results[species] = dict(status='calculation_error', reason=str(error))
             results[species].update(self._mw_velocity_info())
-        pbar_interface.record_omissions(self.last_results, 'CR_Earth', mixture)
         self._cr_earth_summary = cr_earth.write_outputs(out, results,
             detailed=getattr(self, '_output_level', 'all') != 'off')
 
@@ -3840,7 +3988,9 @@ class MADDMRunCmd(cmd.CmdShell):
         """Print explicit exclusions; -1/unavailable never means allowed."""
         status = self.last_results.get('AMS02_pbar_status', 'not_evaluated')
         setup = pbar_interface.cr_config.selection(self.maddm_card)
-        logger.info('====== AMS-02 antiprotons: %s / %s', setup['propagation'], setup['halo'])
+        result = getattr(self, '_pbar_result', {})
+        logger.info('====== AMS-02 antiprotons: %s / %s',
+                    result.get('propagation', setup['propagation']), result.get('halo', setup['halo']))
         if status == 'tabulated_channels':
             logger.info('*** Print partial <sigma v> [cm^3 s^-1] with BR=1 AMS-02 pbar limits')
             for row in self._pbar_result['channels']:
@@ -3873,7 +4023,9 @@ class MADDMRunCmd(cmd.CmdShell):
             out.write('\n# AMS-02 antiproton analysis disabled; no bound evaluated\nAMS02_pbar_status = disabled\n')
             return
         setup = pbar_interface.cr_config.selection(self.maddm_card)
-        out.write('\n# AMS-02 antiprotons: %s / %s, 95%% one-sided profile bound\n' % (setup['propagation'],setup['halo']))
+        result = getattr(self, '_pbar_result', {})
+        out.write('\n# AMS-02 antiprotons: %s / %s, 95%% one-sided profile bound\n' %
+                  (result.get('propagation', setup['propagation']), result.get('halo', setup['halo'])))
         out.write('AMS02_pbar_status = %s\n' % self.last_results.get('AMS02_pbar_status', 'not_evaluated'))
         if self.last_results.get('AMS02_pbar_status') == 'tabulated_channels':
             out.write('# Individual channel comparisons; no combined mixed-channel bound\n')
@@ -3884,8 +4036,12 @@ class MADDMRunCmd(cmd.CmdShell):
                 thermal = 'NO LIMIT' if row['excluded_thermal'] is None else ('EXCLUDED' if row['excluded_thermal'] else 'ALLOWED')
                 out.write('%s [sigmav_MW, sigmav95] = [%.10e, %.10e]  AllDM=%s  Thermal=%s\n' %
                           (row['process'], row['sigmav_cm3s'], row['sigmav95_cm3s'], verdict, thermal))
-            out.write('# Channel diagnostics: AMS02_pbar_channel_limits.dat, AMS02_pbar_limits.json\n')
+            for warning in result.get('configuration_warnings', ()):
+                out.write('# %s\n' % warning)
+            out.write('# Channel diagnostics: AMS02_pbar_limits.json\n')
             return
+        if result.get('reason'):
+            out.write('# %s\n' % result['reason'])
         out.write('# Rates: UL95=upper limit; best_fit=data-fitted amplitude; model=coupling prediction.\n')
         out.write('# q_upper is a likelihood-ratio statistic, not a p-value; zero below the best fit.\n')
         out.write('# Thermal means multiplying the model rate by xsi^2; xsi=1 gives identical statistics.\n')
@@ -3903,7 +4059,9 @@ class MADDMRunCmd(cmd.CmdShell):
             flag = self.last_results.get(key, -1.)
             verdict = ('EXCLUDED' if flag == 1. else 'ALLOWED') if status == 'ok' else 'NOT EVALUATED'
             out.write('AMS02_pbar_%s = %s\n' % (label, verdict))
-        out.write('# Flux and fit diagnostics: AMS02_pbar_fluxes.dat, AMS02_pbar_limits.json\n')
+        out.write('# Fit diagnostics: AMS02_pbar_limits.json\n')
+        if status == 'ok' and getattr(self, '_output_level', 'all') != 'off':
+            out.write('# Flux components: AMS02_pbar_fluxes.dat\n')
 
     def launch_spectral_computations(self, mdm):
         """running the indirect detection for spectral features"""
@@ -4267,7 +4425,9 @@ class MADDMRunCmd(cmd.CmdShell):
             temp_spectra[sp] = []
             temp_errors[sp] = []
             for id_dir in directories: # loop over the indirect directories which have run pythia
-                if 'antideuterons' in sp and not os.path.exists(out_dir(id_dir)):
+                if (sp.startswith(('antideuterons', 'antihelions')) and not os.path.isfile(out_dir(id_dir))):
+                    if sp == 'antideuterons' and getattr(self, '_dbar_comparison', False):
+                        continue
                     logger.warning('antideuterons spectrum not found: %s' % sp)
                     continue
                 file_rows = np.loadtxt( out_dir(id_dir) , unpack = True )
@@ -4277,6 +4437,8 @@ class MADDMRunCmd(cmd.CmdShell):
                 if len(file_rows) > 2: # errors are present
                     temp_errors[sp].append( np.power(file_rows[2] * br_factor, 2) )
                 temp_spectra[sp].append( file_rows[1] * br_factor )
+            if not temp_spectra[sp]:
+                continue
             self.Spectra.spectra[sp] = np.sum(temp_spectra[sp], axis = 0).tolist() # conversion to list is needed, because in the program we use bool(a_list) to see if a_list is not empty (this doesn't work for numpy.array objects)
             self.Spectra.errors[sp] = np.sqrt(np.sum(temp_errors[sp], axis = 0)).tolist()
 
@@ -4523,10 +4685,11 @@ class MADDMRunCmd(cmd.CmdShell):
             
             summary = open(out_path, 'w')                                                                                                                            
             
-            for k in nice_keys:
-                ind = nice_keys.index(k) + 1
-                if ind <=9: ind = '0'+str(ind)
-                summary.write( '# [' + str(ind) + ']' + ' : ' + k + '\n' )
+            for ind, key in enumerate(nice_keys, 1):
+                summary.write('# [%02d] : %s\n' % (ind, key))
+            indirect_mode = getattr(self, 'mode', {}).get('indirect')
+            if indirect_mode:
+                summary.write('# indirect_mode = %s\n' % indirect_mode)
             # meaning of the direct-detection columns present in the scan
             for prefix, note in SCAN_COLUMN_NOTES:
                 if any(k.startswith(prefix) and (prefix != 'DD_' or k.endswith('_limit_code'))
@@ -4536,7 +4699,8 @@ class MADDMRunCmd(cmd.CmdShell):
             summary.write('\n\n\n')
             summary.close()
 
-            self.save_MadDM_card(scan=True) 
+            if getattr(self, '_output_level', 'all') != 'off':
+                self.save_MadDM_card(scan=True)
         elif (out_path and not header):
             s = '\t'
             summary = open(out_path, 'a+')
@@ -4545,8 +4709,10 @@ class MADDMRunCmd(cmd.CmdShell):
             formatter = self.form_n if not write_strings else self.form_s
 
             for k in keys:
-                if 'run' in k: continue 
-                num = formatter( self.last_results[k] )
+                if k == 'run':
+                    continue
+                # A threshold or unavailable spectrum can remove an observable at later points.
+                num = formatter(self.last_results.get(k, -1.))
                 summary.write(num + s)
             summary.write('\n')
             summary.close()
@@ -5065,19 +5231,22 @@ class MADDMRunCmd(cmd.CmdShell):
    
         if self.mode['indirect']:
             self.print_pbar_results()
+        if self.mode['indirect'] in ('flux_source', 'flux_earth'):
             dbar_interface.print_results(getattr(self, '_dbar_result', {}), logger.info)
             result=getattr(self,'_gce_result',{})
             logger.info('====== Galactic-center excess: prompt spectral fit')
             if result.get('status')=='ok':
                 logger.info('Best-fit <sigma v> = %.6e -%.3e +%.3e cm^3/s',result['sigmav_best_cm3s'],result['error_minus_cm3s'],result['error_plus_cm3s'])
+                logger.info('GCE one-sided 95%% <sigma v> upper limit = %.6e cm^3/s', result['sigmav95_cm3s'])
                 logger.info('GCE chi2 / dof = %.6g / %s; upper-limit rows checked separately',result['chi2'],result['ndof'])
                 logger.info('GCE best fit exceeds %d of %d systematic upper-band checks',sum(row['exceeds_sys_upper'] for row in result['upper_limit_checks']),result['upper_limit_bins'])
-            else:logger.info('GCE fit: NOT EVALUATED (%s)',result.get('status','not_evaluated'))
+            else:
+                logger.info('GCE fit: NOT EVALUATED (%s)', result.get('reason', result.get('status', 'not_evaluated')))
             if self._cr_earth_summary:
                 for species in cr_earth.ACTIVE:
-                    row = self._cr_earth_summary[species]
-                    logger.info('CosmiXsPPPC %s flux at Earth: %s', species, row.get('file', row['status']))
-            logger.info(cr_earth.POSITRON_NOTICE)
+                    row = self._cr_earth_summary.get(species)
+                    if row:
+                        logger.info('%s flux at Earth: %s', species, row.get('file', row['status']))
 
         if self.mode['spectral']:
             logger.info('====== line spectrum final states')
@@ -5111,160 +5280,87 @@ class MADDMRunCmd(cmd.CmdShell):
         if os.path.isdir(events_run) and not os.path.islink(pjoin(output_run, 'Output_' + indirect_directory)):
             os.symlink( pjoin(events_run), pjoin(output_run, 'Output_' + indirect_directory) )  
 
-    def remove_lhe_file(self, events_run):
-        """Remove raw event files (including the Pythia copy) in spectra mode."""
-        for pattern in ('*.lhe', '*.lhe.gz', 'run_shower.sh'):
-            for path in glob.glob(pjoin(events_run, pattern)):
-                if os.path.isfile(path) or os.path.islink(path):
-                    os.remove(path)
+    def save_remove_output(self, scan=False):
+        """Publish the results in every run folder and retain the requested products."""
+        from . import run_products
 
-    def remove_events_run(self, events_run):
-        ''' remove the entire events_run directory '''
-        if os.path.isdir(events_run):
-            shutil.rmtree(events_run)
-
-    def output_single_directory(self, indirect_directory, scan = False):
-        ''' saves/removes the output related to a single directory '''
-        # run name
-        run_name = self.last_results['run']
-
-        # sigmav method
-        sigmav_method = self.maddm_card['sigmav_method']
-        # save_output switch
-        save_switch = self.maddm_card['save_output']
-
-        # Setting the various paths
-        source_indirect = pjoin(self.dir_path  , indirect_directory)
-        events_dir      = pjoin(source_indirect, 'Events'          )
-        events_run      = pjoin(events_dir     , run_name          )
-        output_dir      = pjoin(self.dir_path  , 'output'          )
-        output_run      = pjoin(output_dir     , run_name          )
-
-        # check if the indirect_directory exists: if it does not exist, then do nothing
-        if not os.path.isdir(source_indirect):
-            logger.debug("'%s' directory does not exist. Nothing to do here." % indirect_directory)
-            return
-
-        operations = [
-            lambda **kwargs: self.create_symlink_to_events(indirect_directory = kwargs['indirect_directory'], events_run = kwargs['events_run'], output_run = kwargs['output_run']),
-            lambda **kwargs: self.remove_events_run(events_run = kwargs['events_run']),
-            lambda **kwargs: self.remove_lhe_file(events_run = kwargs['events_run'])
-        ]
-
-        if not scan:
-            # output for single point run
-            # save_switch has no effect in this case
-            do_operation = [
-                sigmav_method != 'inclusive',
-                False,
-                False
-            ]
-        else:
-            # output for scan
-            # everything depends on save_switch
-            do_operation = [
-                sigmav_method != 'inclusive' and save_switch != 'off',
-                save_switch == 'off', # remove the entire events_run directory if 'off'
-                save_switch == 'spectra' # remove lhe file only in this case, for 'all' keep it, for 'off' it already removes the entire events_run directory
-            ]
-
-        for do_it, operation in zip(do_operation, operations):
-            if not do_it:
-                continue
-            operation.__call__(
-                indirect_directory = indirect_directory,
-                events_run         = events_run,
-                output_run         = output_run,
-            )
-
-    def output_entire_run(self, scan = False):
-        ''' saves/removes the output related to the entire run '''
-        # indirect mode
-        ind_mode = self.mode['indirect']
-        # sigmav method
-        sigmav_method = self.maddm_card['sigmav_method']
-        # save_output switch
-        save_switch = self.maddm_card['save_output']
-        # spectrum method
-        source_method = self.maddm_card['indirect_flux_source_method']
-
-        # Setting the various paths
-        output_dir      = pjoin(self.dir_path, 'output'                )
-        output_run      = pjoin(output_dir   , self.last_results['run'])
-
-        # define operations
-        operations = [
-            lambda **kwargs: self.save_MadDM_card(),
-            lambda **kwargs: self.save_spec_flux(out_run = kwargs['output_run'], spec_source = kwargs['spec_source'], flux_source = kwargs['flux_source'], flux_earth = kwargs['flux_earth']),
-        ]
-
-        # PPPC4DMID files
-        # during launch_indirect:
-        # if ind_mode != sigmav, then 'source' spectra are always computed, while 'earth' is done only if it is selected
-        # that means it computes 'source' spectra even if it is selected 'earth'
-        # of course this is valid only for ind_mode != OFF
-        spec_source = ind_mode and ind_mode != 'sigmav'
-        flux_source = ind_mode and 'source' in ind_mode
-        flux_earth = ind_mode == 'flux_earth'
-
-        if not scan:
-            # output for single point run
-            # save_switch has no effect in this case
-            do_operation = [
-                True,
-                True
-            ]
-        else:
-            # output for scan
-            # everything depends on save_switch
-            do_operation = [
-                False,
-                save_switch != 'off'
-            ]
-
-        for do_it, operation in zip(do_operation, operations):
-            if not do_it:
-                continue
-            operation.__call__(
-                output_dir  = output_dir,
-                output_run  = output_run,
-                spec_source = spec_source,
-                flux_source = flux_source,
-                flux_earth  = flux_earth
-            )
-
-    def save_remove_output(self, scan = False):
-        ''' It saves the various output files in case of single point.
-            It saves the spectra files in each directory.
-            It saves/removes outputs according to the 'save_output' switch in scan mode.
-        '''
-        # run name
         run_name = self.last_results['run']
         assert run_name == self.run_name
+        level = self._output_level
         indirect = self.mode['indirect']
+        flux_mode = indirect in ('flux_source', 'flux_earth')
+        output_dir = pjoin(self.dir_path, 'output')
+        run_dir = pjoin(output_dir, run_name)
+
         self.save_summary_single(relic=self.mode['relic'], direct=self.mode['direct_nucleon'],
                                  direct_electron=self.mode['direct_electron'], indirect=indirect,
-                                 spectral=self.mode['spectral'],
-                                 fluxes_source=isinstance(indirect, str) and indirect.startswith('flux'))
-        # manage outputs
-        self.output_entire_run(scan)
-        for indirect_directory in self.indirect_directories.keys():
-            self.output_single_directory(indirect_directory, scan)
-        from . import run_products
-        run_products.copy_scan_plotters(pjoin(self.dir_path, 'output'))
-        # Follow the spectrum retention setting for scans. A run guide also
-        # describes summary-only outputs.
-        keep_spectra = (not scan or self.maddm_card['save_output'] != 'off')
-        source_method = (self.maddm_card['indirect_flux_source_method']
-                         if keep_spectra and self.mode['indirect'] in ('flux_source', 'flux_earth') else None)
-        recoil = not scan or self.maddm_card['save_output'] == 'all'
-        run_dir = pjoin(self.dir_path, 'output', run_name)
-        if recoil and self.mode['direct_nucleon'] and os.path.isdir(run_dir):
+                                 spectral=self.mode['spectral'], fluxes_source=flux_mode)
+
+        if self.mode['direct_nucleon']:
             try:
                 self.write_dd_limits(run_dir)
             except (OSError, ValueError, TypeError) as error:
                 logger.warning('Could not write DD_limits.json: %s', error)
-        run_products.write_run_products(run_dir, recoil=recoil, source_method=source_method)
+        self.write_run_result_json(run_dir)
+
+        for directory in self.indirect_directories:
+            events_run = pjoin(self.dir_path, directory, 'Events', run_name)
+            if level == 'off':
+                if os.path.isdir(events_run):
+                    shutil.rmtree(events_run)
+            elif self.maddm_card['sigmav_method'] != 'inclusive':
+                self.create_symlink_to_events(directory, events_run, run_dir)
+
+        run_products.copy_scan_plotters(output_dir)
+        if level == 'off':
+            run_products.keep_summary_files(run_dir)
+            return
+        if not scan:
+            self.save_MadDM_card()
+        if flux_mode:
+            self.save_spec_flux(run_dir, spec_source=True, flux_earth=True)
+        source_method = self.maddm_card['indirect_flux_source_method'] if flux_mode else None
+        mass = (self.param_card.get_value('mass', self.proc_characteristics['dm_candidate'][0])
+                if self._dbar_comparison else None)
+        run_products.write_run_products(run_dir, recoil=True, source_method=source_method, dbar_mass=mass)
+
+    def write_run_result_json(self, directory):
+        """Save the scalar analysis results also reported in the text summary."""
+        import json
+
+        def write(name, values):
+            values = {key: value.item() if isinstance(value, np.generic) else value
+                      for key, value in values.items()}
+            values = {key: None if isinstance(value, float) and not np.isfinite(value) else value
+                      for key, value in values.items()}
+            with open(pjoin(directory, name), 'w') as out:
+                json.dump(values, out, indent=2, allow_nan=False)
+                out.write('\n')
+
+        results = self.last_results
+        mass = self.param_card.get_value('mass', self.proc_characteristics['dm_candidate'][0])
+        if self.mode['relic']:
+            write('Relic_density.json', dict(mass_GeV=mass, omega_h2=results['Omegah^2'],
+                  reference_omega_h2=self.limits._oh2_planck, reference_error=self.limits._oh2_planck_width,
+                  xsi=results['xsi'], x_f=results['x_f'], sigmav_xf_cm3s=results['sigmav(xf)']))
+        if self.mode['direct_electron']:
+            skipped = (mass > self.maddm_card['direct_electron_dm_mass_max'] and
+                       self.maddm_card['direct_electron_mode'] != 'always')
+            keys = ['sigma_e', self.DD_MEDIATOR_FLAG['electron'], *self.dme_scan_keys(),
+                    'pvalue_Xenon10_thermal', 'pvalue_Xenon1T_thermal']
+            write('DD_electron_limits.json', dict(mass_GeV=mass, xsi=results['xsi'],
+                  status='skipped_mass_cut' if skipped else 'evaluated',
+                  **{k: results[k] for k in keys if k in results}))
+        if self.mode['spectral']:
+            lines = {k: v for k, v in results.items() if k.startswith('line_')}
+            for key, value in results.items():
+                stem, separator, process = key.partition('#')
+                if separator and stem in ('taacsID', 'err_taacsID', 'lim_taacsID'):
+                    name = process.removesuffix('_experiment') if stem == 'lim_taacsID' else process
+                    if name in self.str_processes and self.is_spectral_finalstate(self.str_processes[name]):
+                        lines[key] = value
+            if lines:
+                write('Gamma_line_limits.json', dict(mass_GeV=mass, **lines))
 
     # This aux function saves the spectra/fluxes in the given directory out_dir
     def save_spec_flux(self, out_run, spec_source = False, flux_source = False, flux_earth = False):
@@ -5559,7 +5655,9 @@ class MADDMRunCmd(cmd.CmdShell):
             self.dd_fog_file('electron', out, form_s, form_n, dd_cols_text if dd_thermal else '', dd_values)
             dd_mediator(self.DD_MEDIATOR_FLAG['electron'])
 
-        if indirect or spectral:      
+        if indirect is True:
+            indirect = getattr(self, 'mode', {}).get('indirect', True)
+        if indirect or spectral:
 
             dwarfs_enabled = pbar_interface.card_value(self.maddm_card, 'dwarf_limits', True)
             sigmav_meth = self.maddm_card['sigmav_method'] # method actually used
@@ -5615,39 +5713,18 @@ class MADDMRunCmd(cmd.CmdShell):
                 out.write('\n# Dwarf analysis disabled; no dwarf likelihood or bound evaluated\n')
                 out.write('Total_xsec = %.10e # cm^3/s\nTotalSM_xsec = %.10e # cm^3/s\n' %
                           (self.last_results['taacsID'], self.last_results['tot_SM_xsec']))
-            if indirect and dwarfs_enabled:
-                tot_th , tot_ul , tot_sm = self.last_results['taacsID'] , self.last_results['Fermi_sigmav'] , self.last_results['tot_SM_xsec']
-                pvalue_th     = self.last_results['pvalue_th']
-                likelihood_th = self.last_results['like_th'] 
-                pvalue_nonth  = self.last_results['pvalue_nonth']
-                likelihood_nonth = self.last_results['like_nonth']
-                """
-                if sigmav_meth !='inclusive':
-                    out.write('# Fermi dSph Limit for DM annihilation computed with Pythia8 spectra  \n\n')
-                    out.write(form_s('Total_xsec') +'= ' + form_s('['+ form_n(tot_th) +','+ form_n(tot_ul) +']') + '\n') 
-
-                else:
-                    if 'PPPC' in  self.maddm_card['indirect_flux_source_method']: 
-                        method =  self.maddm_card['indirect_flux_source_method'] 
-                    else: 
-                        method = 'PPPC4DMID'
-                    out.write('# Fermi dSph Limit computed with ' + method + ' spectra\n\n')
-                    lista = [ proc for proc in self.last_results.keys() if 'taacsID#' in proc and 'lim_' not in proc and 'err' not in proc ]
-                    for name in lista:
-                        proc = name.replace('taacsID#','')
-                        proc_th , proc_ul = self.last_results[name] , self.last_results['lim_'+name]
-                        out.write(form_s(proc)      + '= '+ form_s('['+ form_n(proc_th)+',' + form_n(proc_ul)+']') + '\n')
-               
-                    out.write(form_s('TotalSM_xsec')+ '= '+ form_s('['+ form_n(tot_sm)+ ',' + form_n(tot_ul) +']') + '\n')
-                """
-
-                if getattr(self, 'mode', {}).get('indirect') == 'sigmav':
-                    out.write('\n# Fermi dSph channel tables; combined bound/likelihood not evaluated\n')
-                else:
-                    out.write('\n# Global Fermi dSph Limit computed with ' + method + ' spectra\n')
-                    if self.last_results.get('Fermi_n_dwarfs', -1) > 0:
-                        out.write('Fermi_n_dwarfs = %d\nFermi_dwarf_selection = %s\n' %
-                                  (self.last_results['Fermi_n_dwarfs'], self.last_results['Fermi_dwarf_selection']))
+            if indirect == 'sigmav' and dwarfs_enabled:
+                out.write('\n# Fermi dSph channel table details in Fermi_dSph_limits.json\n')
+                out.write('Total_xsec = %.10e # cm^3/s\n' % self.last_results['taacsID'])
+            if indirect in ('flux_source', 'flux_earth', True) and dwarfs_enabled:
+                tot_th, tot_ul, tot_sm = (self.last_results[key] for key in
+                                          ('taacsID', 'Fermi_sigmav', 'tot_SM_xsec'))
+                pvalue_th, likelihood_th = (self.last_results[key] for key in ('pvalue_th', 'like_th'))
+                pvalue_nonth, likelihood_nonth = (self.last_results[key] for key in ('pvalue_nonth', 'like_nonth'))
+                out.write('\n# Global Fermi dSph Limit computed with ' + method + ' spectra\n')
+                if self.last_results.get('Fermi_n_dwarfs', -1) > 0:
+                    out.write('Fermi_n_dwarfs = %d\nFermi_dwarf_selection = %s\n' %
+                              (self.last_results['Fermi_n_dwarfs'], self.last_results['Fermi_dwarf_selection']))
                 if self.last_results.get('Fermi_omitted_sigmav', 0.) > 0 and self.mode['indirect'] != 'sigmav':
                     used = self.last_results.get('Fermi_model_sigmav', tot_sm)
                     out.write(form_s('Fermi_supported_xsec')+'= '+form_s('['+form_n(used)+','+form_n(tot_ul)+']')+'\n')
@@ -5666,6 +5743,7 @@ class MADDMRunCmd(cmd.CmdShell):
 
             if indirect:
                 self.save_pbar_summary(out)
+            if indirect in ('flux_source', 'flux_earth', True):
                 dbar_interface.save_summary(out, getattr(self, '_dbar_result', {}))
                 if getattr(self, '_gce_result', {}).get('status') == 'disabled':
                     out.write('\n# GCE analysis disabled; no fit evaluated\nGCE_status = disabled\n')
@@ -5673,13 +5751,12 @@ class MADDMRunCmd(cmd.CmdShell):
                     gce_interface.summary(out,getattr(self,'_gce_result',{}))
                 earth = getattr(self, '_cr_earth_summary', None)
                 if earth:
-                    out.write('\n# CosmiXsPPPC charged fluxes at Earth (IS and TOA)\n')
+                    out.write('\n# Charged fluxes at Earth (IS and TOA)\n')
                     for species in cr_earth.ACTIVE:
-                        row = earth[species]
-                        out.write('CosmiXsPPPC_%s_flux_earth = %s\n' %
-                                  (species, row.get('file', row['status'])))
+                        row = earth.get(species)
+                        if row:
+                            out.write('%s_flux_earth = %s\n' % (species, row.get('file', row['status'])))
                     out.write('# Flux inputs, units and settings: %s\n' % cr_earth.DIAGNOSTICS)
-                out.write('\n# %s\n' % cr_earth.POSITRON_NOTICE)
 
             # line limits
             if spectral:
@@ -6611,7 +6688,7 @@ When you are done with such edition, just press enter (or write 'done' or '0')
         logger.info("     computation of the energy spectra before any propagation.")
         logger.info("")
         logger.info("  flux_earth:", "$MG:BOLD")
-        logger.info("     Uses the cached CosmiXsPPPC antiproton and antideuteron fluxes at Earth.")
+        logger.info("     Propagates the antiproton and antideuteron spectra using Cards/propagation_card.dat.")
                 
     def help_direct_nucleon(self):
 
@@ -6803,6 +6880,19 @@ When you are done with such edition, just press enter (or write 'done' or '0')
     def do_set(self, line):
         """ edit the value of one parameter in the card"""
         
+        path_setting = re.fullmatch(
+            r'\s*(?:maddm_card\s+)?(pbar_secondary_file)(?=\s|=|$)\s*=?\s*(.*?)\s*',
+            line, flags=re.IGNORECASE)
+        if path_setting:
+            key, value = path_setting[1].lower(), path_setting[2]
+            if not value:
+                raise self.InvalidCmd('Provide a value for ' + key)
+            if value.lower() == 'default':
+                value = self.maddm_def[key]
+            self.setDM(key, value)
+            self.maddm.write(self.paths['maddm'])
+            return
+
         args = self.split_arg(line)
         # fix some formatting problem
         if '=' in args[-1]:
@@ -6923,7 +7013,7 @@ class MadDMCard(banner_mod.RunCard):
 
     def add_unknown_entry(self, name, value, *args, **opts):
         # Retired settings in old cards must not be registered or sent to Fortran.
-        if name.strip().lower() in ('indirect_flux_earth_method', 'gce_rho_sun', 'pbar_rho_sun', 'halo_lmc_azimuth_deg'):
+        if name.strip().lower() in ('indirect_flux_earth_method', 'gce_rho_sun', 'pbar_rho_sun', 'halo_lmc_azimuth_deg', 'cr_pythia_response_dir'):
             return
         return super(MadDMCard, self).add_unknown_entry(name, value, *args, **opts)
 
@@ -7088,7 +7178,7 @@ class MadDMCard(banner_mod.RunCard):
         self.add_param('dwarf_limits', True, include=False,
                        comment='evaluate Fermi-LAT dwarf channel bounds and combined spectrum likelihood')
         self.add_param('pbar_limits', True, include=True, fortran_name='do_pbar_limits',
-                       comment='derive AMS-02 antiproton limits from two-body CosmiXsPPPC fluxes')
+                       comment='evaluate the AMS-02 antiproton limit for the selected mode')
         self.add_param('vave_indirect_pbar', .00075, include=True,
                        comment='Legacy fixed-speed mode only (vave in units of c)')
         self.add_param('mw_velocity_model', 'halo', allowed=['halo', 'fixed'], include=False,
@@ -7108,11 +7198,11 @@ class MadDMCard(banner_mod.RunCard):
         self.add_param('gce_jbar', 120., include=False, comment='dimensionless ROI-averaged geometry, fixed reference')
         self.add_param('gce_rsun_kpc', 8.122, include=False)
         self.add_param('cr_halo_profile', 'NFW', include=False, allowed=['NFW','Einasto','Burkert'])
-        self.add_param('cr_propagation_scheme', 'QUAINT', include=False, allowed=['QUAINT','BIG','SLIM'])
+        self.add_param('cr_propagation_scheme', 'QUAINT', include=False, allowed=['QUAINT','BIG','SLIM','USER'])
         self.add_param('cr_propagation_set', 'MED', include=False, allowed=['MIN','MED','MAX'])
         self.add_param('pbar_secondary_file', 'auto', include=False, comment='optional override of the interstellar antiproton spectrum')
         self.add_param('pbar_phi_max', 2., include=False)
-        self.add_param('pbar_pivot', 10., include=False, comment='IS secondary tilt pivot in GeV')
+        self.add_param('pbar_pivot', 10., include=False, comment='IS secondary rigidity tilt pivot in GV')
         self.add_param('pbar_rigidity_min', 0., include=False)
         self.add_param('pbar_rigidity_max', -1., include=False, comment='negative uses all supplied points')
         self.add_param('pbar_table_convention', 'self_conjugate', include=False,
@@ -7140,7 +7230,7 @@ class MadDMCard(banner_mod.RunCard):
                        comment='Dwarfs in fast combined Fermi-LAT likelihood: top10 by nominal J or all')
 
 
-        self.add_param('save_output', 'off', comment='choose between off, spectra or all to save scan output', include=False,
+        self.add_param('save_output', 'off', comment='off: summaries, JSON and MW velocities; spectra: full output except pbar, Dbar and GCE comparison PDFs; all: full output', include=False,
                        allowed=['spectra', 'all', 'off'])
 
         # line analysis parameters
@@ -7362,6 +7452,18 @@ class Indirect_Cmd(me5_interface.MadEventCmdShell):
         return
     def create_root_file(self,*args, **opts):
         return
+
+    def do_treatcards(self, line, mode=None, opt=None):
+        # The default %e writer rounds the mass more coarsely than the
+        # beam-energy excess m v**2/2 at Galactic and dwarf velocities.
+        writer = check_param_card.ParamCard.write_inc_file
+
+        def write_precise(card, output, ident, default, *args, **kwargs):
+            return indirect_compat.write_precise_mass_include(
+                writer, card, output, ident, default, *args, **kwargs)
+
+        with misc.TMP_variable(check_param_card.ParamCard, 'write_inc_file', write_precise):
+            return super().do_treatcards(line, mode, opt)
 
     def do_reweight(self, line):
         """MG5 3.8 does not remove plugin --mode options before event lookup."""
