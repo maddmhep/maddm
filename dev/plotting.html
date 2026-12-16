@@ -467,13 +467,15 @@
                   
   <section id="run-outputs-and-scan-plots">
 <span id="plotting"></span><h1>Run outputs and scan plots<a class="headerlink" href="#run-outputs-and-scan-plots" title="Link to this heading">#</a></h1>
-<p>Each completed run has a <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code> and a short
-<code class="docutils literal notranslate"><span class="pre">README.md</span></code> listing the outputs that were produced. For scans,
-<code class="docutils literal notranslate"><span class="pre">save_output</span> <span class="pre">=</span> <span class="pre">off</span></code> keeps the main summary and applicable JSON
-results. <code class="docutils literal notranslate"><span class="pre">spectra</span></code> also keeps the available indirect spectra and
-figures. <code class="docutils literal notranslate"><span class="pre">all</span></code> also keeps the detailed recoil products and event
-samples. The retention mode does not change the numerical scan results.</p>
-<p>Direct detection runs write the
+<p>MadDM keeps a directory for every completed point, including in scans.
+<code class="docutils literal notranslate"><span class="pre">save_output</span> <span class="pre">=</span> <span class="pre">off</span></code> keeps <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code>, the applicable JSON
+results, and Milky Way velocity files. <code class="docutils literal notranslate"><span class="pre">all</span></code> keeps all available
+outputs. <code class="docutils literal notranslate"><span class="pre">spectra</span></code> also keeps the tables, recoil and relic-density
+plots, source spectra and their plots, and event samples. The three
+per-run pbar, Dbar and GCE comparison PDFs are produced with <code class="docutils literal notranslate"><span class="pre">all</span></code>.
+Both <code class="docutils literal notranslate"><span class="pre">all</span></code> and <code class="docutils literal notranslate"><span class="pre">spectra</span></code> include a <code class="docutils literal notranslate"><span class="pre">README.md</span></code> listing the files.
+The numerical scan results are the same in all three modes.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">all</span></code> or <code class="docutils literal notranslate"><span class="pre">spectra</span></code>, direct detection runs write the
 recoil spectra, one column per target selected in the <code class="docutils literal notranslate"><span class="pre">maddm_card</span></code>:
 <code class="docutils literal notranslate"><span class="pre">dRdE_nucleon.dat</span></code> (nuclear recoils, <code class="docutils literal notranslate"><span class="pre">direct_nucleon_targets</span></code>) and
 <code class="docutils literal notranslate"><span class="pre">dRdE_electron.dat</span></code> (electron recoils, <code class="docutils literal notranslate"><span class="pre">direct_electron_targets</span></code>;
@@ -535,10 +537,12 @@ rates, and antideuteron counts. For nuclear recoils it plots the ratios
 exclusion threshold <span class="math notranslate nohighlight">\(R=1\)</span>, the four cross sections of the
 model, and the cross sections against the limits rescaled to the model,
 <span class="math notranslate nohighlight">\(\sigma_X/R\)</span> (<code class="docutils literal notranslate"><span class="pre">dd_comparison</span></code>); scan tables written before the
-ratios get no DM-nucleon plots. It can locate the
-lowest chi-square GCE point and integrate the saved source spectra
-for multiplicities. For multiplicities, retain spectra during the
-scan. Missing observables are omitted.</p>
+ratios get no DM-nucleon plots. The GCE scan figures include the
+best-fit annihilation cross section by mass, the mass profile of the
+fit statistic, and the best-fit photon spectrum. The spectrum figure
+requires the best-fit point’s <code class="docutils literal notranslate"><span class="pre">GCE_spectrum.dat</span></code>, retained with
+<code class="docutils literal notranslate"><span class="pre">all</span></code> or <code class="docutils literal notranslate"><span class="pre">spectra</span></code>. These two modes also retain the source spectra
+needed to calculate multiplicities. Missing observables are omitted.</p>
 <p><code class="docutils literal notranslate"><span class="pre">plot_coupling_mass.py</span></code> combines available direct-detection,
 indirect-detection and relic-density information on a mass versus
 coupling plot (nuclear recoils: the coupling at which each ratio

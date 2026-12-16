@@ -483,10 +483,13 @@ for a complete worked setup.</p>
 compares supported channels with pure-channel dwarf and antiproton
 limits. The comparison tests each theoretical partial rate against its
 own limit. A collection of those comparisons does not define a combined
-limit on the model’s branching mixture. For configurations that differ
-from the precomputed antiproton reference, MadDM profiles the selected
-pure-channel table instead. The GCE fit and antideuteron forecasts can
-use their own tabulated spectra even in rate-only mode.</p>
+limit on the model’s branching mixture. Both rate settings use the
+bundled references in <code class="docutils literal notranslate"><span class="pre">ExpData</span></code>. The antiproton reference is
+QUAINT-MED/NFW with the bundled QUAINT secondary. The selected local
+density and particle/antiparticle normalization rescale that reference.
+<code class="docutils literal notranslate"><span class="pre">Fermi_dSph_limits.json</span></code>, <code class="docutils literal notranslate"><span class="pre">AMS02_pbar_limits.json</span></code> and
+<code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code> contain the channel comparisons. The rate mode
+does not run the GCE fit or generate continuum source and flux products.</p>
 <p><code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">fast</span></code> selects inclusive two-body rates. When source spectra are
 requested, MadDM interpolates the CosmiXs yields and combines them with
 the partial rates. The published yields include the table’s treatment of
@@ -494,8 +497,7 @@ off-shell weak-boson pairs. <code class="docutils literal notranslate"><span cla
 rates. With source spectra enabled, Pythia 8 or its VINCIA shower can
 shower the generated final states, including explicit multibody or cascade
 channels. Pythia’s source antideuteron calculation uses the Argonne
-wave-function prescription by default (<code class="docutils literal notranslate"><span class="pre">Main:methodDbar</span> <span class="pre">=</span> <span class="pre">4</span></code>); it does
-not change the antideuteron propagation tables. The VINCIA settings follow the CosmiXs shower and hadronization
+wave-function prescription by default (<code class="docutils literal notranslate"><span class="pre">Main:methodDbar</span> <span class="pre">=</span> <span class="pre">4</span></code>). The VINCIA settings follow the CosmiXs shower and hadronization
 setup. The source spectra are particle yields per annihilation before
 Galactic transport or solar modulation. Install the source spectra with
 <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">cosmixs</span></code> and Pythia with <code class="docutils literal notranslate"><span class="pre">install</span> <span class="pre">pythia8</span></code> in MadDM as needed.
@@ -506,13 +508,46 @@ explicitly at any time.
 Numerical velocity reweighting uses F2PY with the Python environment that
 launches MadDM. On Python 3.12 and later, install Meson and Ninja for this
 build.</p>
-<p><code class="docutils literal notranslate"><span class="pre">flux_earth</span></code> also writes the charged interstellar and top-of-atmosphere
-fluxes at the model rate using the CosmiXsPPPC propagation
-tables. This does not require a separate transport solver. The charged
-tables cover supported two-body annihilations only. Generating a
-multibody source spectrum in precise mode does not supply a corresponding
-propagated template. Positron yields can be produced at the source; the
-Earth flux awaits the positron transport and secondary tables.</p>
+<p>Both flux modes run the requested analyses and save their diagnostics.
+<code class="docutils literal notranslate"><span class="pre">gce_fit</span></code> enables the GCE fit and upper limit, <code class="docutils literal notranslate"><span class="pre">pbar_limits</span></code> the AMS-02
+antiproton fit, <code class="docutils literal notranslate"><span class="pre">dbar_events</span></code> the antideuteron forecasts, and
+<code class="docutils literal notranslate"><span class="pre">dwarf_limits</span></code> the combined dwarf limit. The <code class="docutils literal notranslate"><span class="pre">gce_plot</span></code>, <code class="docutils literal notranslate"><span class="pre">pbar_plot</span></code>
+and <code class="docutils literal notranslate"><span class="pre">dbar_plot</span></code> switches control the corresponding PDFs. Use
+<code class="docutils literal notranslate"><span class="pre">save_output</span> <span class="pre">=</span> <span class="pre">all</span></code> to retain all available per-point results, tables and
+plots. <code class="docutils literal notranslate"><span class="pre">spectra</span></code> retains the same products except for the per-run pbar,
+Dbar and GCE comparison PDFs. <code class="docutils literal notranslate"><span class="pre">off</span></code> keeps <code class="docutils literal notranslate"><span class="pre">MadDM_results.txt</span></code>, the
+available JSON results and the Milky Way velocity files for each point.
+All three levels retain every completed run’s directory and the scan
+summary. With a Pythia shower, <code class="docutils literal notranslate"><span class="pre">Main:methodDbar</span> <span class="pre">=</span> <span class="pre">10</span></code> and either <code class="docutils literal notranslate"><span class="pre">all</span></code>
+or <code class="docutils literal notranslate"><span class="pre">spectra</span></code> also write <code class="docutils literal notranslate"><span class="pre">antideuteron_source_comparison.pdf</span></code>.</p>
+<ul class="simple">
+<li><p>With <code class="docutils literal notranslate"><span class="pre">indirect=flux_source</span></code>, the antiproton likelihood and antideuteron
+forecasts use the CosmiXsPPPC interstellar tables. This also applies
+with <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">precise</span></code>. The generated shower spectra still provide the
+photon inputs for the precise dwarf and Galactic Center analyses.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">indirect=flux_earth</span></code>, MadDM propagates the antiproton and
+antideuteron injection spectra selected by <code class="docutils literal notranslate"><span class="pre">indirect_flux_source_method</span></code>.
+This means CosmiXs for fast and Pythia8 for precise by default. MadDM
+uses the propagated signals in the antiproton likelihood and the
+antideuteron forecasts. It also writes interstellar and top-of-atmosphere
+fluxes when the fits and forecasts are disabled. The shower spectral
+shape is evaluated at the continuum shower velocity and normalized to
+the Milky Way rates of the covered processes. For tabulated injection,
+each source channel is weighted by its Milky Way rate.</p></li>
+</ul>
+<p>For the rate-only scan plots, the single curve for each experiment
+represents the most stringent individual channel constraint on the
+total model rate at fixed branching fractions. At each mass it is
+<span class="math notranslate nohighlight">\(\min_{f:B_f&gt;0} [\langle\sigma v\rangle_{95,f}/B_f]\)</span> over
+channels with a tabulated bound. The branching fractions use the dwarf
+velocity for Fermi-LAT and the Milky Way rate calculation for AMS-02.
+The spectrum modes use their fitted likelihood limits when available.</p>
+<p>At a fixed speed, the <code class="docutils literal notranslate"><span class="pre">madevent</span></code> rate-only calculation uses a parton
+survey without refining or writing an unweighted event sample.
+For <code class="docutils literal notranslate"><span class="pre">mw_velocity_model</span> <span class="pre">=</span> <span class="pre">halo</span></code> the Galactic calculation uses one
+survey per relative-speed node for each numerical process group
+(<code class="docutils literal notranslate"><span class="pre">mw_shm_npts</span> <span class="pre">=</span> <span class="pre">16</span></code> by default). This cost is independent of the
+configured Pythia sample size.</p>
 </section>
 <section id="dwarf-spheroidal-galaxies">
 <h2>Dwarf spheroidal galaxies<a class="headerlink" href="#dwarf-spheroidal-galaxies" title="Link to this heading">#</a></h2>
@@ -532,7 +567,32 @@ the dwarf J factors are independent of the Milky Way halo settings.</p>
 <p>Choose <code class="docutils literal notranslate"><span class="pre">cr_propagation_scheme</span></code> from <code class="docutils literal notranslate"><span class="pre">BIG</span></code>, <code class="docutils literal notranslate"><span class="pre">SLIM</span></code>, and <code class="docutils literal notranslate"><span class="pre">QUAINT</span></code>,
 <code class="docutils literal notranslate"><span class="pre">cr_propagation_set</span></code> from <code class="docutils literal notranslate"><span class="pre">MIN</span></code>, <code class="docutils literal notranslate"><span class="pre">MED</span></code>, and <code class="docutils literal notranslate"><span class="pre">MAX</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">cr_halo_profile</span></code> from <code class="docutils literal notranslate"><span class="pre">NFW</span></code>, <code class="docutils literal notranslate"><span class="pre">Einasto</span></code>, and <code class="docutils literal notranslate"><span class="pre">Burkert</span></code>. Defaults
-are QUAINT, MED, and NFW. On first continuum process generation
+are QUAINT, MED, and NFW.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">flux_earth</span></code>, the new <code class="docutils literal notranslate"><span class="pre">Cards/propagation_card.dat</span></code> has a section for
+each of the nine benchmarks in Table 1 of
+<a class="reference external" href="https://arxiv.org/abs/2606.10017">arXiv:2606.10017</a>. Set the family
+and MIN/MED/MAX choice in <code class="docutils literal notranslate"><span class="pre">maddm_card.dat</span></code>. The stock settings are
+saved in <code class="docutils literal notranslate"><span class="pre">Cards/propagation_card_default.dat</span></code>. For an existing run,
+MadDM copies any legacy <code class="docutils literal notranslate"><span class="pre">propagation_card.data</span></code> edits into the active
+<code class="docutils literal notranslate"><span class="pre">propagation_card.dat</span></code> when it first creates that card. To use your own parameters,
+set <code class="docutils literal notranslate"><span class="pre">cr_propagation_scheme=USER</span></code> and edit the <code class="docutils literal notranslate"><span class="pre">[USER]</span></code> section. Set
+<code class="docutils literal notranslate"><span class="pre">base</span></code> to a benchmark to inherit its defaults, or supply all required
+parameters explicitly. Use <code class="docutils literal notranslate"><span class="pre">secondary_scheme</span></code> to pick a reference
+interstellar background family for the USER setup. The background file
+can also be set independently for antiprotons with
+<code class="docutils literal notranslate"><span class="pre">pbar_secondary_file</span></code>. USER parameters act on the DM signal. The
+secondary model retains the AMS-02 fit’s normalization and rigidity tilt
+and receives the same fitted Fisk potential as the signal.</p>
+<p>Both nuclei share the semi-analytic Bessel expansion and energy solver
+from the supplied reference codes, with species-specific masses, inelastic
+rates and pion energy terms. The solver uses the reference scripts’
+disk-loss conventions and high-mode integrals are evaluated without
+hyperbolic-function overflow. MadDM also retains the reference antideuteron
+output smoothing and its weak-reacceleration high-energy cutoff. For
+antideuterons the solution uses total kinetic energy. The forecast and Earth flux conversion to energy per
+nucleon include the corresponding flux Jacobian. The effective transport
+parameters and the source method are recorded in the run diagnostics.</p>
+<p>For runs using the pre-propagated tables, on first continuum process generation
 (<code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">indirect_detection</span></code> or <code class="docutils literal notranslate"><span class="pre">add</span> <span class="pre">process</span> <span class="pre">indirect_detection</span></code>),
 MadDM downloads the two annihilation archives from
 <a class="reference external" href="https://github.com/CosmiXsPPPC/CosmicRay-flux">CosmiXsPPPC</a>
@@ -558,14 +618,10 @@ unsupported channels are reported instead of being dropped and
 renormalized. The table does not distinguish polarizations or
 extrapolate outside its mass range.</p>
 <p>The bundled interstellar secondary spectra are held fixed across
-MIN/MED/MAX within each propagation family. The archived BIG and SLIM
-secondary inputs were byte-identical for each species. The bundled
-configuration therefore uses the same stored secondary for both; the
-SLIM secondary provenance has not been independently verified. A
-separate <code class="docutils literal notranslate"><span class="pre">secondary_SLIM_IS.txt</span></code> in the corresponding species data
-directory takes precedence when present. For antiprotons,
-<code class="docutils literal notranslate"><span class="pre">pbar_secondary_file</span></code> can also select an explicit secondary file.
-The primary dark matter tables for BIG and SLIM remain distinct.</p>
+MIN/MED/MAX within each propagation family. Separate BIG, SLIM, and
+QUAINT reference files are shipped for each species. For a live antiproton
+fit, <code class="docutils literal notranslate"><span class="pre">pbar_secondary_file</span></code> can also select an explicit two-column
+interstellar spectrum in GeV and flux per GeV, m², s and sr.</p>
 <section id="ams-02-antiproton-likelihood">
 <h3>AMS-02 antiproton likelihood<a class="headerlink" href="#ams-02-antiproton-likelihood" title="Link to this heading">#</a></h3>
 <p>The fit uses the absolute antiproton flux from
@@ -577,9 +633,9 @@ uncertainties. For examples of their effect, see
 <a class="reference external" href="https://arxiv.org/abs/2005.04237">Heisig, Korsmeier and Winkler</a> and
 <a class="reference external" href="https://arxiv.org/abs/1802.03030">Korsmeier, Donato and Di Mauro</a>.</p>
 <p>The secondary interstellar flux has a free multiplicative factor in
-<span class="math notranslate nohighlight">\([0.8,1.2]\)</span> and a kinetic-energy tilt
-<span class="math notranslate nohighlight">\([T/T_{\rm pivot}]^{\delta}\)</span> with
-<span class="math notranslate nohighlight">\(-0.1\leq\delta\leq0.1\)</span>. The default pivot is 10 GeV.
+<span class="math notranslate nohighlight">\([0.8,1.2]\)</span> and an interstellar rigidity tilt
+<span class="math notranslate nohighlight">\([R_{\rm IS}/R_{\rm pivot}]^{\delta}\)</span> with
+<span class="math notranslate nohighlight">\(-0.1\leq\delta\leq0.1\)</span>. The default pivot is 10 GV.
 A force-field modulation potential is profiled jointly with these
 parameters (default range 0–2 GV). The code applies the same potential to
 the dark matter and secondary terms and uses the kinetic-energy to
@@ -596,8 +652,8 @@ rate and the rate scaled by the square of its relic fraction,
 respectively. They are test statistics, not p-values. When no fit can be
 evaluated, the result carries an explicit status. The default
 QUAINT-MED/NFW BR=1 limit curves in <code class="docutils literal notranslate"><span class="pre">ExpData</span></code> may be used in
-<code class="docutils literal notranslate"><span class="pre">sigmav</span></code> mode for their matching likelihood settings; masses outside
-the tabulated range or between unavailable table rows are not extrapolated.</p>
+<code class="docutils literal notranslate"><span class="pre">sigmav</span></code> mode. Limits require either a valid mass node or two
+adjacent valid nodes for interpolation.</p>
 </section>
 <section id="antideuteron-forecasts">
 <h3>Antideuteron forecasts<a class="headerlink" href="#antideuteron-forecasts" title="Link to this heading">#</a></h3>
@@ -666,10 +722,9 @@ Statistical errors are plotted separately. Upper-limit bins are shown
 and checked in the output, but are not fit as Gaussian detections.
 MadDM reports the best-fit rate, asymmetric
 <span class="math notranslate nohighlight">\(\Delta\chi^2=1\)</span> errors, and chi-square. The prompt calculation
-does not include inverse-Compton or bremsstrahlung emission. A
-generated prompt spectrum outside the table channels is usable only
-when the run provides it at the requested fixed Galactic velocity and
-it includes the relevant photon contribution.</p>
+does not include inverse-Compton or bremsstrahlung emission. The fast flux fit uses CosmiXs prompt yields weighted by Milky Way
+rates. With Pythia or VINCIA, the fit uses the continuum shower photon
+spectrum and the corresponding Milky Way rates.</p>
 </section>
 <section id="implementation-and-checks">
 <h2>Implementation and checks<a class="headerlink" href="#implementation-and-checks" title="Link to this heading">#</a></h2>
