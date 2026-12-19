@@ -119,13 +119,13 @@ After running the above commands, the output will look like:
     INFO:
     ****** Direct detection (DM-nucleon):
     INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul  XENONnT 2025 ul
-    INFO:   SigmaN_SI_p              6.16e-48  ALLOWED        6.22e-47     8.27e-44         1.40e-46
-    INFO:   SigmaN_SI_n              6.14e-48  ALLOWED        6.20e-47     8.25e-44         1.39e-46
+    INFO:   SigmaN_SI_p              6.16e-48  ALLOWED        5.97e-47     8.27e-44         1.40e-46
+    INFO:   SigmaN_SI_n              6.14e-48  ALLOWED        5.95e-47     8.25e-44         1.39e-46
     INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a              n/a
     INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a              n/a
     INFO:
     INFO:                                                      LZ 2024      PICO-60     XENONnT 2025
-    INFO: R_DD = expected signal / signal at 90% CL           9.90e-02     7.45e-05         4.42e-02
+    INFO: R_DD = expected signal / signal at 90% CL           1.03e-01     7.45e-05         4.42e-02
     INFO:
     INFO:   ul: published 90% CL limits rescaled to the model:
     INFO:     - a model is excluded if R_DD > 1 for at least one experiment
@@ -159,7 +159,7 @@ model, through its SI signal on fluorine. XENONnT (2025) (3 - 12 GeV) and XENONn
 and SD-neutron limits (an SD-proton model uses the SD-neutron one); they have no limit outside these masses and are then
 not shown on screen: here XENONnT (2026) is left out, and both are always in ``MadDM_results.txt``. Since sigma > sigma / R
 means R > 1, all the nonzero cross sections get the same verdict.
-Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar limit (6.48e-47 at 10 GeV); the SD
+Here f_n is close to f_p, so the rescaled LZ limits are close to the published isoscalar limit (6.22e-47 at 10 GeV); the SD
 cross sections are zero and have no rescaled limit (``n/a``). With ``xlzd_limits`` the XLZD projection is added as a further
 column of limits, which does not enter the verdicts.
 The xenon neutrino fog is a reference boundary, not an exclusion limit. ``DD_limits.pdf`` in the run folder shows each of the
@@ -696,7 +696,7 @@ Exiting MadDM
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.582 seconds)
+   **Total running time of the script:** (0 minutes 0.869 seconds)
 
 
 .. _sphx_glr_download_tutorial_and_examples_plot_direct_detection.py:

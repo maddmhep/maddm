@@ -136,13 +136,13 @@ Once you are all set, press Enter to launch the process. The results will be dis
     INFO: 
     ****** Direct detection (DM-nucleon):
     INFO: Cross section [cm^2]       Model (All DM)         LZ 2024 ul   PICO-60 ul  XENONnT 2025 ul
-    INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.56e-47     8.55e-44         1.46e-46
-    INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.58e-47     8.57e-44         1.47e-46
+    INFO:   SigmaN_SI_p              5.13e-41  EXCLUDED       6.30e-47     8.55e-44         1.46e-46
+    INFO:   SigmaN_SI_n              5.14e-41  EXCLUDED       6.31e-47     8.57e-44         1.47e-46
     INFO:   SigmaN_SD_p              0.00e+00                      n/a          n/a              n/a
     INFO:   SigmaN_SD_n              0.00e+00                      n/a          n/a              n/a
     INFO:
     INFO:                                                      LZ 2024      PICO-60     XENONnT 2025
-    INFO: R_DD = expected signal / signal at 90% CL           7.82e+05     6.00e+02         3.50e+05
+    INFO: R_DD = expected signal / signal at 90% CL           8.15e+05     6.00e+02         3.50e+05
     INFO:
     INFO:   ul: published 90% CL limits rescaled to the model:
     INFO:     - a model is excluded if R_DD > 1 for at least one experiment
